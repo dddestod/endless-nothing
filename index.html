@@ -1,0 +1,1017 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Endless nothing</title>
+<meta name="description" content="An endless scrolling toy with no content. It opens as a sheet of realistic bubble wrap: tap a bubble and it pops, and a ripple turns the sheet into a full-screen drum of glossy, soft-lit rolls and beads. Drag or flick it and it glides with heavy momentum, jiggles and clicks into place while colours slowly drift. Tap, stretch or squeeze the rolls; a wide pinch turns the drum into clear bubble wrap you can keep popping, and back. Every roll has its own note, with a button for sound.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none;background:#87949b;transition:background 1.2s;color:#fff;font:16px/1.5 system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+html.open,.open body{background:#7c2a3e}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab;outline:none}
+canvas:active{cursor:grabbing}
+#sound{position:fixed;right:calc(14px + env(safe-area-inset-right,0px));bottom:calc(14px + env(safe-area-inset-bottom,0px));width:48px;height:48px;padding:0;border:0;border-radius:50%;background:rgba(20,8,12,.42);color:#fff;display:grid;place-items:center;transition:opacity .5s;cursor:pointer;touch-action:manipulation}
+#sound:focus-visible{outline:3px solid #fff;outline-offset:2px}
+#sound.away{opacity:.12}
+#sound svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+[aria-pressed=true] .no,[aria-pressed=false] .yes{display:none}
+.hide{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#fail{position:fixed;inset:0;display:grid;place-items:center;padding:32px;text-align:center}
+#fail[hidden]{display:none}
+@media (prefers-reduced-motion:reduce){#sound{transition:none}}
+</style></head><body>
+<h1 class="hide">Endless nothing</h1>
+<canvas id="c" tabindex="0" role="img" aria-label="A sheet of bubble wrap. Tap a bubble, or press space, to pop it."></canvas>
+<button id="sound" type="button" aria-pressed="true" aria-label="Sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.500 9.500z"/><path class="yes" d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11"/><path class="no" d="m16 9.500 5 5m0-5-5 5"/></svg></button>
+<label id="buzz" class="hide" aria-hidden="true"><input type="checkbox" switch tabindex="-1"></label>
+<p id="fail" hidden>This needs WebGL, which is turned off or missing in this browser.</p>
+
+<script id="ps" type="x-shader/x-fragment">
+// clear plastic, shared by both shaders below
+precision highp float;
+uniform vec2 R;      // size in css px
+float h1(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+float noise(vec2 p){
+  vec2 i=floor(p),f=p-i;f=f*f*f*(f*(f*6.-15.)+10.);
+  return mix(mix(h1(i),h1(i+vec2(1.,0.)),f.x),mix(h1(i+vec2(0.,1.)),h1(i+1.),f.x),f.y);
+}
+float ridge(vec2 p){float n=1.-abs(2.*noise(p)-1.);return n*n*n;}
+// a studio: one tall window with a bar across it, a soft strip on the other side, a pale room
+vec3 room(vec3 r){
+  vec2 w=r.xy-vec2(-.50,-.56);w=mat2(.96,.28,-.28,.96)*w;
+  float win=smoothstep(.25,.13,abs(w.x))*smoothstep(.31,.19,abs(w.y));
+  win*=1.-.55*smoothstep(.034,.006,abs(w.x+.01));
+  float strip=smoothstep(.07,.03,abs(r.x-.72-.1*r.y))*smoothstep(.5,.2,abs(r.y-.05));
+  float sky=mix(.62,.20,smoothstep(-.8,.9,r.y+.25*r.x));
+  sky*=mix(.35,1.,smoothstep(-.25,.35,r.z));
+  return vec3(.93,.97,1.)*sky+vec3(1.,.985,.95)*(win*11.+strip*1.6);
+}
+vec3 table(vec2 p){
+  float l=1.-.30*length((p-vec2(-.3,-.35)*R)/R.y);
+  return vec3(.285,.345,.385)*l*(1.+.05*(noise(p/90.)-.5));
+}
+vec3 show(vec3 c){c*=1.2;c=(c*(2.51*c+.03))/(c*(2.43*c+.59)+.14);return pow(clamp(c,0.,1.),vec3(1./2.2));}
+// The light on one spot: l is where it is in the bubble, d how close to the weld (1), shade the shadow on the table.
+// Gives the plastic itself, and separately the gloss on top of it
+void plastic(vec2 p,vec2 l,vec3 n,float d,float in_,float gone,float shade,out vec3 dull,out vec3 gloss){
+  vec3 under=table(p-n.xy*26.*in_);                // what lies underneath, bent by the bubble
+  under*=1.-.46*shade*(1.-in_*.6);
+  float lit=dot(l,vec2(.64,.77))/.46;              // light from the upper left gathers at the lower right
+  under*=1.+in_*(1.-gone)*(1.05*smoothstep(.2,.95,lit)*smoothstep(1.,.80,d)-.24*smoothstep(0.,-.9,lit));
+  // the wall is seen edge-on near the weld, so it goes dark, then the weld itself catches light
+  float wall=smoothstep(.74,.97,d)*in_*(1.-.7*gone);
+  under*=1.-.62*wall*(.65+.35*lit);
+  under=mix(under,vec3(.80,.86,.90)*.6,.07+.06*in_);   // the milkiness of the plastic
+
+  float f0=.045+.955*pow(1.-clamp(n.z,0.,1.),5.);
+  vec3 r=reflect(vec3(0.,0.,-1.),n);
+  vec3 shine=room(r)*f0*1.7;
+  // the far wall of the bubble mirrors the window again, upside down and dimmer
+  vec3 m=normalize(vec3(-n.xy*.92,n.z));
+  shine+=room(reflect(vec3(0.,0.,-1.),m))*.017*in_*(1.-gone);
+  shine+=vec3(.9)*smoothstep(.045,.0,abs(d-1.012))*(.10+.22*max(0.,-lit)+.12*max(0.,lit));   // the weld
+
+  vec3 base=under*(1.-f0);
+  float g=(h1(gl_FragCoord.xy)-.5)/90.;            // a little film grain
+  dull=show(base)+g;gloss=max(show(base+shine)+g-dull,0.);
+}
+</script>
+
+<script id="fs" type="x-shader/x-fragment">
+uniform float D;     // canvas px per css px
+uniform float F,B;   // scroll: fraction and whole rolls
+uniform float S;     // how far the edges lag behind the thumb
+uniform float T;     // thumb, sideways from centre
+uniform float M;     // motion blur 0..1
+uniform float G;     // roll height, css px
+uniform vec4 W[4];   // ripples: x, y, radius, strength
+uniform float H;     // 0 coloured, 1 clear plastic
+uniform vec4 C;      // a change of look spreading out: x, y, how far it has reached, which way (1 to plastic, -1 to colour)
+uniform sampler2D N; // one texel per roll: colour, and bead width in alpha
+uniform sampler2D K; // the slow drift of colour, 240 rolls long
+uniform sampler2D I; // which plastic bubbles have been popped: 64 along each roll
+// Touches. Each one belongs to a single roll and moves that roll's two edges, near one spot along it.
+uniform int J;       // how many are in use
+uniform vec2 V;      // the first and last roll any of them can reach
+uniform vec4 X[12];  // roll, shift of its upper edge, shift of its lower edge, where along it
+uniform vec4 Y[12];  // 1/width, how many rolls take up the slack above, and below, press
+uniform vec4 Z[12];  // beads: sideways shift, where, 1/width, widening
+const float TAU=6.2831853;
+int m;               // how many matter to this pixel
+float gx[12],gd[12]; // strength of each touch in this pixel's column, and its slope
+
+// where edge e of the stack sits in this column, and its slope along the roll
+vec2 edge(float e){
+  vec2 o=vec2(e,0.);
+  for(int i=0;i<12;i++){
+    if(i>=m)break;
+    float k=e-X[i].x;
+    o+=vec2(gx[i],gd[i])*(k<.5?X[i].y*max(0.,1.+k/Y[i].y):X[i].z*max(0.,1.-(k-1.)/Y[i].z));
+  }
+  return o;
+}
+// colours are stored as square roots, which keeps the dark ones smooth in 8 bits
+vec4 row(float id){vec4 t=texture2D(N,vec2((mod(id,960.)+.5)/960.,.5));return vec4(t.rgb*t.rgb,floor(t.a*3.+.5));}
+vec3 drift(float c){vec3 t=texture2D(K,vec2(c/240.,.5)).rgb;return t*t;}
+
+// Where a point on the glass lands on the drum, in rolls, and how fast that changes per css px.
+// The slopes are worked out exactly, so nothing is blurred by sampling. place() in the script is the same maths.
+float lay(vec2 p,out vec2 dv,out float c){
+  float Q=R.y*.5*1.13,z=clamp(p.y/Q,-.995,.995);
+  float v=Q*asin(z)/G+F;
+  dv=vec2(0.,1./(G*sqrt(1.-z*z)));
+  float d=p.x-T,w=min(max(R.x*.42,150.),420.),e=exp(-d*d/(w*w));
+  v-=S*(1.-e);dv.x-=S*e*2.*d/(w*w);
+  for(int i=0;i<4;i++){
+    vec2 o=p-W[i].xy;float l=length(o),q=l-W[i].z;
+    float a=W[i].w*exp(-q*q/8000.);
+    v+=a*sin(q/30.);
+    dv+=a*(cos(q/30.)/30.-sin(q/30.)*q/4000.)*o/max(l,1.);
+  }
+  c=v+B;
+  float a=.36*smoothstep(.2,.9,sin(c*TAU/160.-1.3));   // changes so slowly that its own slope is left out
+  dv.x+=a*cos(p.x/27.)/27.;
+  return v+a*sin(p.x/27.);
+}
+// The plastic look, on the very same shapes. l is a place in the bubble, in rolls from its middle; o the bubble's own number
+float weld(vec2 l,float cw,float b,float s){
+  float u=max(0.,abs(l.x)-(cw-1.)*.5)*2.*b,f=l.y*2.,a=atan(f,u*sign(l.x)+1e-5);
+  return sqrt(.985*f*f+u*u/max(b,.01))/.925*(1.+b*(.010*sin(a*2.+s*6.28)+.006*sin(a*5.+s*12.6)));
+}
+float skin(vec2 l,float lx,float cw,float b,vec2 o,float press,float gone){
+  float s1=h1(o+11.),s2=h1(o+13.),d=weld(l,cw,b,h1(o+3.));
+  if(d>=1.)return 0.;
+  float a=atan(l.y*2.,max(0.,abs(l.x)-(cw-1.)*.5)*2.*b*sign(l.x)+1e-5);
+  float z=pow(1.-pow(d,2.5+.5*s1),.52)*(.27+.05*s2);
+  z+=.013*sin(lx*(7.+4.*s1)+s2*6.+sin(l.y*6.+s1*9.))*(1.-d*d);
+  z+=b*.009*sin(a*(6.+floor(s2*4.))+s1*30.+d*3.)*smoothstep(.35,.85,d)*(1.-d)*3.;
+  // long tubes pinch into creases along their welds
+  if(b<.99)z+=(1.-b)*(1.-d*d)*(.115*d*d*ridge(vec2(lx*1.15+l.y*.5,o.x*7.3+step(0.,l.y)*3.))+.035*noise(vec2(lx*.8,o.x*3.7)));
+  z/=1.+press*z*5.;
+  if(gone>0.){                                         // burst: the skin lies slack and crumpled
+    vec2 k=vec2(lx,l.y),y=mat2(.62,.78,-.78,.62)*k;
+    z=mix(z,(.13*ridge(y*3.1+o+noise(k*4.)*.8)+.07*ridge(y.yx*6.3+o+4.+noise(k*7.)*.7)+.05*noise(k*5.))*(1.-d*d),gone);
+  }
+  return z;
+}
+float film(vec2 p){
+  vec2 w=mat2(.83,.56,-.56,.83)*p;
+  return 2.6*noise(p/38.+3.)+2.2*noise(w*vec2(.013,.052)+5.)+1.5*noise(vec2(w.x-w.y,w.x+w.y)*vec2(.011,.046)+21.);
+}
+void main(){
+  vec2 p=vec2(gl_FragCoord.x/D,R.y-gl_FragCoord.y/D)-R*.5;
+  vec2 dv;float c;
+  float v=lay(p,dv,c),j=floor(v);
+
+  m=v>V.x&&v<V.y?J:0;
+  // find the roll here once touches have moved the edges, and how thick it is
+  for(int i=0;i<12;i++){
+    if(i>=m)break;
+    float a=(p.x-X[i].w)*Y[i].x;gx[i]=exp(-a*a);gd[i]=-2.*a*Y[i].x*gx[i];
+  }
+  vec2 lo=edge(j),hi=edge(j+1.);
+  if(m>0)for(int i=0;i<10;i++){
+    if(v<lo.x){hi=lo;j-=1.;lo=edge(j);}
+    else if(v>=hi.x){lo=hi;j+=1.;hi=edge(j+1.);}
+    else break;
+  }
+  float id=mod(j+B,960.),t=hi.x-lo.x,press=0.,pressed=0.,x=p.x,xs=1.;
+  for(int i=0;i<12;i++){
+    if(i>=m)break;
+    if(abs(j-X[i].x)<.5){
+      press+=Y[i].w*gx[i];pressed+=Y[i].w*gd[i];
+      float a=(p.x-Z[i].y)*Z[i].z,g=exp(-a*a),e=p.x-X[i].w;
+      x-=Z[i].x*g+Z[i].w*e*gx[i];
+      xs-=-2.*a*Z[i].z*g*Z[i].x+Z[i].w*(gx[i]+e*gd[i]);
+    }
+  }
+
+  // the roll: f runs -1..1 across it, u is how far into a bead's rounded end
+  vec4 k=row(id);float cw=k.a,b=smoothstep(.1,.62,sin(id*TAU/120.));
+  float f=(v-lo.x)/t*2.-1.;vec2 df=(2.*dv-vec2(2.*lo.y+(f+1.)*(hi.y-lo.y),0.))/t;
+  float fx=(fract((x/G+.5*cw*mod(id,2.))/cw+.5)-.5)*cw;
+  float u=max(0.,abs(fx)-(cw-1.)*.5)*2.;vec2 du=vec2(u>0.?sign(fx)*2./G*xs:0.,0.);
+  float q=.985*f*f+b*u*u;vec2 dq=2.*(.985*f*df+b*u*du);
+  float h=sqrt(max(0.,1.-q));
+
+  // how much of this pixel the roll covers: every outline is one device pixel wide
+  float cov=clamp((1.-q)*D/length(dq)+.5,0.,1.);
+  cov=min(cov,clamp((1.-abs(f))*D/length(df),0.,1.));
+  cov=min(cov,1.-smoothstep(0.,.4,b)*(1.-clamp((cw*.5-abs(fx))*G*D/xs,0.,1.)));
+  cov=mix(cov,1.,M);
+
+  // speed melts it into silk
+  float st=.74+.05*sin(p.x/6.3)+.05*sin(p.x/15.7+1.)+.07*sin(p.x/41.+c*.05);
+  float sx=.05/6.3*cos(p.x/6.3)+.05/15.7*cos(p.x/15.7+1.)+.07/41.*cos(p.x/41.+c*.05);
+  // height of the roll: thinner rolls stand lower, and a pressed one is flattened
+  float z=t*(1.-.22*press),zs=(hi.y-lo.y)*(1.-.22*press)-t*.22*pressed;
+  if(q>1.)dq=vec2(0.);
+  float s=max(h,.02);
+  vec3 n=normalize(vec3(G*.42*(z*(1.-M)*.5*dq-s*vec2(M*sx+(1.-M)*h*zs,0.)),s));
+  h=mix(h,st,M);
+
+  float Q=R.y*.5*1.13,cy=p.y/Q;
+  n=normalize(n+vec3(0.,cy*.55,0.));
+  vec3 L=normalize(vec3(-.38,-.62,.72));
+  vec3 sweep=drift(c),col=mix(k.rgb,sweep,M),nxt=mix(row(id+1.).rgb,sweep,M);
+  float dif=clamp(dot(n,L)*.62+.38,0.,1.);
+  vec3 deep=col*col*.34+vec3(.012,.004,.012);
+  vec3 o=mix(deep,col*1.12,smoothstep(.05,.95,dif));
+  o+=nxt*col*max(0.,n.y)*.42;                         // light bounced off the next roll
+  vec3 r=reflect(vec3(0.,0.,-1.),n);
+  float box=smoothstep(-.9,-.845,r.y)*(1.-smoothstep(-.6,-.535,r.y));
+  box*=smoothstep(-.9,-.8,r.x)*(1.-smoothstep(.42,.54,r.x));
+  o+=mix(col,vec3(1.),.72)*box*.46*(1.-M*.6);
+  float sp=max(0.,dot(n,normalize(L+vec3(0.,0.,1.))));
+  o+=mix(col,vec3(1.),.4)*pow(sp,14.)*.2;
+  o=mix(deep*.34,o,smoothstep(-.05,.5,h+M*.2));
+  o+=col*press*.17*(1.-M);                             // a pressed roll glows a little
+  // the floor between rolls is one continuous colour, so edges on both sides of it meet cleanly
+  o=mix(sweep*sweep*.1+vec3(.004,.0015,.004),o,cov);
+  o*=mix(.2,1.,smoothstep(.3,.92,sqrt(max(0.,1.-cy*cy))));
+  o=o/(1.+o*.16);
+  o=pow(max(o,0.),vec3(1./2.2));
+  o+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5)/160.;
+  // how much of this spot is plastic, and how much of its gloss shows
+  float A=H,Sh=H,round_=b*step(weld(vec2(fx,f*.5),cw,b,0.),1.);
+  if(abs(C.w)>.5){                                     // each bubble changes as one, as the ripple passes it
+    float far=mix(length(p-C.xy),length(p-vec2(fx*G/xs,f*.5*t/dv.y)-C.xy),.8*round_),k=clamp((C.z-far)/170.,0.,1.);
+    A=C.w>0.?smoothstep(.2,.9,k):1.-smoothstep(0.,.55,k);
+    Sh=C.w>0.?smoothstep(0.,.5,k):1.-smoothstep(.3,1.,k);
+  }
+  if(A+Sh>.002){
+    float shut=step(.2,b),e=.6/G;
+    vec2 l=vec2(fx,f*.5),one=vec2(id,floor((x/G+.5*cw*mod(id,2.))/cw+.5)*shut);
+    float lx=mix(x/G,fx,shut),d=weld(l,cw,b,h1(one+3.)),in_=smoothstep(1.02,.98,d);
+    float gone=texture2D(I,vec2((one.y+32.5)/64.,(id+.5)/960.)).r;
+    float pr=clamp(press,0.,1.2),z0=skin(l,lx,cw,b,one,pr,gone);
+    vec2 g=(vec2(skin(l+vec2(e,0.),lx+e,cw,b,one,pr,gone),skin(l+vec2(0.,e),lx,cw,b,one,pr,gone))-z0)/e*G*min(t,1.4);
+    vec2 slope=vec2(g.x*xs/G,0.)+g.y*df*.5;
+    if(d>.8){                                          // the slack film between bubbles
+      vec2 y=vec2(p.x,(c-v+lo.x+(f+1.)*.5*t)*G);float y0=film(y);
+      slope+=(vec2(film(y+vec2(.6,0.)),film(y+vec2(0.,.6)))-y0)/.6*smoothstep(.8,1.,d);
+    }
+    vec3 pn=normalize(vec3(-slope+vec2(-.24*(1.-b)*in_,cy*.22),1.));   // tubes lean to the window, or they would never catch it
+    // shadow on the table, from this bubble and from the row above
+    float up=mod(id-1.,960.),cu=row(up).a,sx=(x-5.)/G,sy=8./G;
+    float ux=(fract((sx+.5*cu*mod(up,2.))/cu+.5)-.5)*cu,mx=(fract((sx+.5*cw*mod(id,2.))/cw+.5)-.5)*cw;
+    float shade=max(smoothstep(1.28,.78,weld(vec2(mx,l.y-sy),cw,b,0.)),smoothstep(1.28,.78,weld(vec2(ux,.5+(f+1.)*.5*t-sy),cu,b,0.)));
+    vec3 dull,gloss;
+    plastic(p,vec2(sign(fx)*u*.5*b,f*.5),pn,d,in_,gone,shade,dull,gloss);
+    dull=mix(dull,show(vec3(.36,.42,.455)*max(.3,st*2.6-.93)),M);gloss*=1.-M;
+    float dim=mix(.55,1.,smoothstep(.3,.92,sqrt(max(0.,1.-cy*cy))));
+    o=mix(o,dull*dim,A)+gloss*dim*Sh;
+  }
+  gl_FragColor=vec4(o,1.);
+}
+</script>
+
+<script id="ws" type="x-shader/x-fragment">
+uniform float D,F,B,G;
+uniform vec4 Z;      // the ripple: where it started, how far it has reached, plain fade
+uniform vec4 P;      // the bubble being pressed: row, column, press, popped
+float bend;          // 0 flat sheet, 1 the curve of the drum
+// place inside a bubble's cell, then its row and column
+vec4 cell(vec2 p){
+  float Q=R.y*.565,v=mix(p.y,Q*asin(clamp(p.y/Q,-.995,.995)),bend)/G+F,j=floor(v),u=p.x/G+.5*mod(j+B,2.),k=floor(u+.5);
+  return vec4(u-k,v-j-.5,j,k);
+}
+float is(vec4 c,vec4 b){return step(abs(c.z-b.x)+abs(c.w-b.y),.5);}
+// distance from the bubble's middle, 1 at its weld
+float round_(vec4 c,out vec2 l){
+  vec2 id=vec2(c.z+B,c.w);
+  l=c.xy-(vec2(h1(id),h1(id+7.))-.5)*.018;
+  float a=atan(l.y,l.x+1e-5),t=h1(id+3.)*6.28;
+  return length(l)/(.462+.01*(h1(id+5.)-.5))*(1.+.010*sin(a*2.+t)+.006*sin(a*5.+t*2.));
+}
+// height of the plastic, in css px
+float height(vec2 p){
+  vec4 c=cell(p);vec2 l;float d=round_(c,l);vec2 id=vec2(c.z+B,c.w);
+  float s1=h1(id+11.),s2=h1(id+13.);
+  // the flat film: slack, with fine puckers pulled in towards each weld
+  vec2 w=mat2(.83,.56,-.56,.83)*p;
+  float z=2.6*noise(p/38.+3.)+2.2*noise(w*vec2(.013,.052)+5.)+1.5*noise(vec2(w.x-w.y,w.x+w.y)*vec2(.011,.046)+21.);
+  float a=atan(l.y,l.x+1e-5);
+  z+=.16*sin(a*13.+s1*40.)*smoothstep(1.07,1.,d)*smoothstep(.85,1.,d);
+  if(d<1.){
+    float pr=is(c,P)*P.z,gone=is(c,P)*P.w;
+    float dome=pow(1.-pow(d,2.5+.5*s1),.52)*G*(.27+.05*s2);
+    // the skin is never perfect: a soft sag, and creases near the edge
+    dome+=G*.013*sin(l.x*(7.+4.*s1)+s2*6.+sin(l.y*6.+s1*9.))*(1.-d*d);
+    dome+=G*.009*sin(a*(6.+floor(s2*4.))+s1*30.+d*3.)*smoothstep(.35,.85,d)*(1.-d)*3.;
+    dome/=1.+pr*dome/(G*.2);
+    vec2 y=mat2(.62,.78,-.78,.62)*l;float crumple=G*(.13*ridge(y*3.1+id+noise(l*4.)*.8)+.07*ridge(y.yx*6.3+id+4.+noise(l*7.)*.7)+.05*noise(l*5.))*(1.-d*d);
+    z=mix(z,.6*z,smoothstep(1.,.8,d))+mix(dome,crumple,gone);
+  }
+  return z;
+}
+void main(){
+  vec2 p=vec2(gl_FragCoord.x/D,R.y-gl_FragCoord.y/D)-R*.5,o=p-Z.xy;
+  float far=length(o),q=far-Z.z,on=step(.5,Z.z);
+  p-=on*o/max(far,1.)*10.*sin(q/30.)*exp(-q*q/7000.);
+  bend=max(on*clamp(-q/150.,0.,1.),Z.w);
+  float e=.6;
+  float z=height(p);
+  vec3 n=normalize(vec3(z-height(p+vec2(e,0.)),z-height(p+vec2(0.,e)),e));
+  vec4 c=cell(p);vec2 l;float d=round_(c,l);
+  float in_=smoothstep(1.02,.98,d),gone=is(c,P)*P.w;
+
+  float shade=0.;
+  for(int i=-1;i<2;i++){                           // soft shadow, falling down and to the right
+    vec4 k=cell(p-vec2(5.,8.)+vec2(0.,float(i)*G));
+    float y=k.y-float(i);shade=max(shade,smoothstep(.60,.36,length(vec2(k.x,y))));
+  }
+  vec3 dull,gloss;plastic(p,l,n,d,in_,gone,shade,dull,gloss);
+  // the ripple: the plastic clears first, its shine lingers a moment on the bead that is left
+  float t=max(on*clamp((-mix(far,length(o-l*G),.8*in_)+Z.z)/170.,0.,1.),Z.w);
+  float A=1.-smoothstep(0.,.55,t),Sh=1.-smoothstep(.3,1.,t);
+  gl_FragColor=vec4(dull*A+gloss*Sh,A);
+}
+</script>
+
+<script>
+{
+const $=i=>document.getElementById(i),cv=$('c');
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const gl=cv.getContext('webgl',{antialias:false,alpha:false,powerPreference:'high-performance'});
+
+/* ---------- picture ---------- */
+let U={},UW={},ok=false,drum,sheet,warm=false;
+const TAU=Math.PI*2,mod=(a,b)=>((a%b)+b)%b;
+const hash=n=>{const x=Math.sin(n*12.9898+4.1)*43758.5453;return x-Math.floor(x)};
+const beadWidth=id=>Math.sin(id*TAU/80-1.9)<.25?1:2+Math.floor(hash(id+3)*2);   // in rolls: 1, 2 or 3
+function setup(){
+  const sh=(t,s)=>{const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(o));return o};
+  const make=(id,at,names)=>{
+    const pr=gl.createProgram();
+    gl.attachShader(pr,sh(gl.VERTEX_SHADER,'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}'));
+    gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,$('ps').textContent+$(id).textContent));
+    gl.bindAttribLocation(pr,0,'a');gl.linkProgram(pr);
+    for(const k of names)at[k]=gl.getUniformLocation(pr,k);
+    return pr;
+  };
+  warm=false;
+  if(wrap)sheet=make('ws',UW,['R','D','F','B','G','Z','P']);
+  drum=make('fs',U,['R','D','F','B','S','T','M','G','W','N','K','J','V','X','Y','Z','H','C','I']);gl.useProgram(drum);
+  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+  const pal=['#ea5f38','#f39a8c','#f3dfc6','#a5b795','#1d7473','#27477a','#93a4e0','#c0809f','#86293f','#dd9c3c'];
+  const rgb=pal.map(h=>[1,3,5].map(i=>(parseInt(h.slice(i,i+2),16)/255)**2.2));
+  const mixAt=n=>{const k=mod(n/24,10),i=Math.floor(k),x=Math.max(0,Math.min(1,(k-i-.12)/.76)),f=x*x*(3-2*x);return rgb[i].map((a,j)=>a+(rgb[(i+1)%10][j]-a)*f)};
+  const tex=(unit,name,n,filter,wrap,texel)=>{
+    const d=new Uint8Array(n*4);
+    for(let i=0;i<n;i++){const [r,g,b,a]=texel(i);[r,g,b].forEach((c,j)=>d[i*4+j]=Math.round(Math.sqrt(Math.min(1,c))*255));d[i*4+3]=a}
+    gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,n,1,0,gl.RGBA,gl.UNSIGNED_BYTE,d);
+    for(const [k,v] of [['MIN_FILTER',filter],['MAG_FILTER',filter],['WRAP_S',wrap],['WRAP_T',gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,gl['TEXTURE_'+k],v);
+    gl.uniform1i(U[name],unit);
+  };
+  tex(0,'N',960,gl.NEAREST,gl.CLAMP_TO_EDGE,id=>{
+    const h=hash(id),o=h>.9?84:h<.07?-60:(h-.5)*20,s=.9+.2*hash(id+7);
+    return [...mixAt(id+o).map(c=>c*s),beadWidth(id)*85];
+  });
+  gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);gl.uniform1i(U.I,2);
+  for(const [k,v] of [['MIN_FILTER',gl.NEAREST],['MAG_FILTER',gl.NEAREST],['WRAP_S',gl.CLAMP_TO_EDGE],['WRAP_T',gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,gl['TEXTURE_'+k],v);
+  sendPops();
+  tex(1,'K',256,gl.LINEAR,gl.REPEAT,i=>[...mixAt((i+.5)*240/256),255]);
+  ok=true;
+}
+// popped bubbles, 0 to 255, 64 places along each of the 960 rolls
+const pops=new Uint8Array(64*960);
+function sendPops(){gl.activeTexture(gl.TEXTURE2);gl.texImage2D(gl.TEXTURE_2D,0,gl.LUMINANCE,64,960,0,gl.LUMINANCE,gl.UNSIGNED_BYTE,pops)}
+let w=0,h=0,G=64,full=[1,1],dirty=true;
+// Resolution is the screen's own. `fit` is the share of it used while moving, and only drops when the GPU
+// itself is measured to be too slow; a still picture is always drawn at full resolution.
+let fit=1,capped=false,sum=0,count=-20,calmFor=0;
+function size(e){
+  const b=cv.getBoundingClientRect(),d=devicePixelRatio||1,x=e&&e.devicePixelContentBoxSize&&e.devicePixelContentBoxSize[0];
+  w=b.width;h=b.height;if(!w||!h)return;
+  G=Math.max(54,Math.min(84,h/12.5));
+  full=[Math.round(w*d),Math.round(h*d)];
+  if(x&&Math.abs(x.inlineSize-w*d)<2&&Math.abs(x.blockSize-h*d)<2)full=[x.inlineSize,x.blockSize];   // exact, where it can be trusted
+  dirty=true;
+}
+function useScale(k){
+  const a=Math.max(1,Math.round(full[0]*k)),b=Math.max(1,Math.round(full[1]*k));
+  if(cv.width!==a||cv.height!==b){cv.width=a;cv.height=b}
+}
+// how long the GPU needs for one frame, in ms: reading a pixel back makes it finish
+const px=new Uint8Array(4),drain=()=>gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);
+function cost(){drain();const t=performance.now();draw();drain();return performance.now()-t}
+function judge(avg){
+  // Late frames alone do not mean a slow phone: Low Power Mode holds pages to 30 a second. So time the GPU.
+  if(avg<.0205){capped=false;if(fit===1||++calmFor<6)return}
+  calmFor=0;
+  const ms=Math.max(.5,cost());
+  if(avg>=.0205&&ms<13)capped=true;           // it has time to spare, so something else sets the pace
+  const room=capped?22:13,want=Math.max(Math.min(.8,1.5*w/full[0]),Math.min(1,fit*Math.sqrt(room*.85/ms)));
+  if(ms>room||want>fit*1.12||(want===1&&ms<room*.85))fit=want;
+}
+
+/* ---------- sound: every roll is a note, the same one in both directions ---------- */
+/* Sound is on by default, but browsers hold audio back until the first real touch, click or key, and iPhones can
+   take it away again (a call, another app, the lock screen). `on` is the setting, which the button shows;
+   live() is what the audio is really doing. */
+let ac,out,wet,air,airF,click,grain,pull,on=true,starting=null;
+const live=()=>!!(on&&ac&&ac.state==='running'),nap=ms=>new Promise(f=>setTimeout(f,ms));
+const paint=()=>$('sound').setAttribute('aria-pressed',on);
+// 'playback' lets sound through the iPhone silent switch, where Safari supports it, but can pause other music.
+// So it is only used once someone turns sound back on with the button, never by default
+function session(type){try{if(navigator.audioSession)navigator.audioSession.type=type}catch{}}
+function resume(){try{const r=ac.resume();if(r)r.catch(()=>{})}catch{}}
+function drop(c){if(ac===c)ac=air=pull=null;try{c.close().catch(()=>{})}catch{}}
+function build(){
+  const A=self.AudioContext||self.webkitAudioContext;if(!A)return false;
+  const me=ac=new A({latencyHint:'interactive'});
+  me.onstatechange=()=>{if(me===ac){wake();late()}};
+  const comp=ac.createDynamicsCompressor();comp.threshold.value=-16;
+  // a soft ceiling after the compressor, so a handful of taps at once can never crackle
+  const half=ac.createGain(),lid=ac.createWaveShaper(),cu=new Float32Array(1025);half.gain.value=.5;
+  for(let i=0;i<1025;i++){const x=(i-512)/256,a=Math.abs(x);cu[i]=a<.6?x:Math.sign(x)*(.6+.36*Math.tanh((a-.6)/.36))}
+  lid.curve=cu;comp.connect(half);half.connect(lid);lid.connect(ac.destination);
+  out=ac.createGain();out.gain.value=.9;out.connect(comp);
+  const n=ac.sampleRate,ir=ac.createBuffer(2,n*2.6,n);
+  for(let c=0;c<2;c++){const d=ir.getChannelData(c);let y=0;for(let i=0;i<d.length;i++){const t=i/d.length;y+=((Math.random()*2-1)-y)*(.5-.42*t);d[i]=y*(1-t)**3.2}}
+  const rv=ac.createConvolver();rv.buffer=ir;wet=ac.createGain();wet.gain.value=.55;wet.connect(rv);rv.connect(out);
+  click=ac.createBuffer(1,n*.03,n);{const d=click.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*(1-i/d.length)**6}
+  grain=ac.createBuffer(1,n,n);{const d=grain.getChannelData(0);for(let i=0;i<n;i++)d[i]=Math.random()*2-1}
+  const nb=ac.createBuffer(1,n*3,n);{const d=nb.getChannelData(0);let y=0;for(let i=0;i<d.length;i++){y=(y+.03*(Math.random()*2-1))/1.02;d[i]=y*3.2}}
+  const ns=ac.createBufferSource();ns.buffer=nb;ns.loop=true;
+  airF=ac.createBiquadFilter();airF.type='lowpass';airF.frequency.value=200;
+  air=ac.createGain();air.gain.value=0;ns.connect(airF);airF.connect(air);air.connect(out);ns.start();
+  // the stretch: a rubbery tone and the drag of skin, chopped finely by stick and slip. Silent until something moves
+  const N=k=>ac['create'+k](),tone=N('Oscillator'),edgy=N('Oscillator'),edgyG=N('Gain'),lp=N('BiquadFilter'),
+    drag=N('BufferSource'),bp=N('BiquadFilter'),dragG=N('Gain'),chop=N('Gain'),slip=N('Oscillator'),slipG=N('Gain'),level=N('Gain'),
+    pan=ac.createStereoPanner?N('StereoPanner'):N('Gain'),far=N('Gain');
+  tone.type='triangle';edgy.type='sawtooth';edgyG.gain.value=.3;lp.type='lowpass';lp.Q.value=5;bp.type='bandpass';bp.Q.value=2.2;
+  drag.buffer=grain;drag.loop=true;chop.gain.value=.68;slipG.gain.value=.32;level.gain.value=0;far.gain.value=.15;
+  tone.connect(lp);edgy.connect(edgyG);edgyG.connect(lp);lp.connect(chop);drag.connect(bp);bp.connect(dragG);dragG.connect(chop);
+  slip.connect(slipG);slipG.connect(chop.gain);chop.connect(level);level.connect(pan);pan.connect(out);pan.connect(far);far.connect(wet);
+  for(const o of [tone,edgy,drag,slip])o.start();
+  pull={tone,edgy,lp,bp,dragG,slip,level,pan};
+  return true;
+}
+// turn sound on from the button. Resolves true once the audio clock is really moving
+function start(){
+  on=true;session('playback');paint();
+  if(starting){if(ac)resume();return starting}
+  return starting=(async()=>{
+    try{
+      if(!ac&&!build())return false;
+      const c=ac,from=c.currentTime;resume();
+      for(const end=performance.now()+2500;performance.now()<end;await nap(25)){
+        if(!on||c!==ac)return false;
+        if(c.state==='running'&&c.currentTime>from)return true;
+      }
+      drop(c);                                // stuck: the next touch gets a fresh one
+    }catch(e){console.error(e);if(ac)drop(ac)}
+    return false;
+  })().finally(()=>starting=null);
+}
+function stop(){on=false;missed=null;if(ac)ac.suspend().catch(()=>{});session('auto');paint()}
+$('sound').onclick=async()=>{
+  if(on)stop();
+  else if(await start())pluck(8,ac.currentTime+.05,.24,0);      // a note, so they can hear that it worked
+};
+// start audio on a touch, or bring it back after it was taken away. Only a real gesture may create it
+const GESTURES=['touchend','mousedown','click','keydown'];
+function wake(e){
+  if(!on||starting||document.hidden||(e&&e.target.closest&&e.target.closest('#sound')))return;
+  try{if(!ac&&!(e&&GESTURES.includes(e.type)&&build()))return}catch(e){console.error(e);return}
+  if(ac.state!=='running')resume();
+}
+// the very first tap is what lets audio start, so play its sound as soon as it has
+let missed=null;
+function late(){const m=missed;if(!m||!live())return;missed=null;if(performance.now()-m.t<800)m.play()}
+// coming back from another app: Safari can report "running" while the clock stands still
+async function back(){
+  if(!on)return;
+  wake();const c=ac;await nap(700);
+  if(!c||c!==ac||c.state!=='running'||document.hidden)return;
+  const t=c.currentTime;await nap(300);
+  if(c===ac&&c.state==='running'&&!document.hidden&&c.currentTime===t)drop(c);
+}
+const steps=[0,2,4,7,9],roots=[0,0,-3,-3,-5,-5,2,2,-3,0];
+function freq(id){
+  const k=mod(id,960),t=mod(k,22),tri=t<11?t:22-t,deg=tri+Math.floor(hash(k)*3);
+  return 174.61*2**((steps[deg%5]+12*Math.floor(deg/5)+roots[Math.floor(k/24)%10])/12);
+}
+let lastNote=0;
+function note(id,at,rate){
+  if(!live())return;
+  const t=Math.max(ac.currentTime+at,lastNote+.026);
+  if(t>ac.currentTime+.06)return;             // very fast: let some rolls pass silently
+  lastNote=t;
+  pluck(id,t,.2/(1+rate/11),Math.max(-.6,Math.min(.6,T.x/(w||1)*1.4)));
+}
+function pluck(id,t,g,side){
+  const f=freq(id),pan=ac.createStereoPanner?ac.createStereoPanner():ac.createGain(),plastic=swap?swap.to:look;
+  if(pan.pan)pan.pan.value=side;
+  pan.connect(out);
+  if(plastic){
+    // on bubble wrap, the same note as a little closed tube of air: hollow, shorter and drier, with a crackle of film
+    g*=.8;
+    const far=ac.createGain();far.gain.value=.4;pan.connect(far);far.connect(wet);
+    blip(pan,t,f*1.1,f,.028,g,.46,.006);blip(pan,t,f*3.03,f*3,.02,g*.26,.16,.003);
+    rub(pan,t,Math.min(3000,f*5),g*.4,.035);tap(pan,t+.004,'bandpass',3300+hash(id)*1500,1.2,g*1.1);
+    return;
+  }
+  pan.connect(wet);
+  // the body comes in softly; the small click and the thin top give it an edge
+  blip(pan,t,f,f,0,g,.62,.006);blip(pan,t,f*2.01,f*2.01,0,g*.16,.28,.006);blip(pan,t,f*5.4,f*5.4,0,g*.09,.06);
+  tap(pan,t,'bandpass',1500+hash(id)*900,1.6,g*1.5);
+}
+// one voice: a sine that slides from f0 to f and dies away
+function blip(to,t,f0,f,slide,a,len,soft=.003){
+  const o=ac.createOscillator(),e=ac.createGain(),g=e.gain;
+  o.frequency.setValueAtTime(f0,t);if(f0!==f)o.frequency.exponentialRampToValueAtTime(f,t+slide);
+  // up along an S curve when soft, so there is no corner to hear as a click
+  g.setValueAtTime(0,t);
+  if(soft<.005)g.linearRampToValueAtTime(a,t+soft);
+  else for(let i=1;i<=8;i++)g.linearRampToValueAtTime(a*(.5-.5*Math.cos(Math.PI*i/8)),t+soft*i/8);
+  g.exponentialRampToValueAtTime(.0001,t+soft+len);
+  o.connect(e);e.connect(to);o.start(t);o.stop(t+soft+len+.02);
+}
+function tap(to,t,type,f,Q,a){
+  const s=ac.createBufferSource(),b=ac.createBiquadFilter(),e=ac.createGain();
+  s.buffer=click;b.type=type;b.frequency.value=f;b.Q.value=Q;e.gain.value=a;s.connect(b);b.connect(e);e.connect(to);s.start(t);
+}
+// skin on something smooth: a soft-edged brush of noise
+function rub(to,t,f,a,len){
+  const s=ac.createBufferSource(),b=ac.createBiquadFilter(),e=ac.createGain();
+  s.buffer=grain;b.type='lowpass';b.frequency.value=f;b.Q.value=.4;
+  e.gain.setValueAtTime(0,t);e.gain.linearRampToValueAtTime(a,t+.006);e.gain.exponentialRampToValueAtTime(.0001,t+len);
+  s.connect(b);b.connect(e);e.connect(to);s.start(t,Math.random()*.8,len+.02);
+}
+// one part of a soft, solid body: it gives under the finger, so the pitch dips and comes back up
+function thud(to,t,f,a,len){
+  const o=ac.createOscillator(),e=ac.createGain(),p=o.frequency;
+  p.setValueAtTime(f*1.3,t);p.exponentialRampToValueAtTime(f*.88,t+.045);p.exponentialRampToValueAtTime(f,t+.13);
+  e.gain.setValueAtTime(0,t);e.gain.linearRampToValueAtTime(a,t+.007);e.gain.exponentialRampToValueAtTime(.0001,t+len);
+  o.connect(e);e.connect(to);o.start(t);o.stop(t+len+.02);
+}
+// bring a roll's note into one low octave
+const low=(id,floor)=>{let f=freq(id);while(f>=floor*2)f/=2;while(f<floor)f*=2;return f};
+// a fingertip landing: only skin, the same for a tap, a hold and the start of a scroll
+function pat(a){if(live())rub(out,ac.currentTime,480,a,.07)}
+// a tap: a low, damped thump like pressing glossy rubber, tuned to the roll. Beads are a little smaller and firmer.
+// The upper parts are there for phone speakers, which lose most of the lowest one
+let popT=0,popN=0;
+function pop(id,bead,side){
+  if(!live()){if(on)missed={play:()=>pop(id,bead,side),t:performance.now()};return}
+  const t=ac.currentTime+.002;popN=t-popT<.09?popN+1:1;popT=t;
+  const f=low(id,bead?220:140),g=(bead?.5:.58)/Math.sqrt(popN),pan=ac.createStereoPanner?ac.createStereoPanner():ac.createGain(),far=ac.createGain();
+  if(pan.pan)pan.pan.value=side;
+  far.gain.value=.1;pan.connect(out);pan.connect(far);far.connect(wet);
+  thud(pan,t,f,g,bead?.3:.42);thud(pan,t,f*2,g*(bead?.3:.4),bead?.15:.2);thud(pan,t,f*3,g*.13,.09);
+  rub(pan,t,bead?1300:800,g*.55,bead?.05:.075);
+}
+// a bubble of the wrap bursting: a sharp snap of plastic, the puff of air behind it, and a small hollow knock
+// size: about 1 for a round bubble, more for longer ones, which sound lower and let out more air
+let burstT=0,burstN=0;
+function burst(side,size=1){
+  if(!live()){if(on)missed={play:()=>burst(side,size),t:performance.now()};return}
+  const t=ac.currentTime+.002,pan=ac.createStereoPanner?ac.createStereoPanner():ac.createGain(),far=ac.createGain();
+  burstN=t-burstT<.09?burstN+1:1;burstT=t;
+  const a=1/Math.sqrt(burstN),v=2**((Math.random()-.5)*.4)/size**.45;   // no two pop quite alike
+  if(pan.pan)pan.pan.value=side;
+  far.gain.value=.16;pan.connect(out);pan.connect(far);far.connect(wet);
+  tap(pan,t,'bandpass',2600*v,.8,1.5*a);tap(pan,t+.004,'bandpass',1150*v,1.1,1.6*a);tap(pan,t+.017,'highpass',4200,.7,.22*a);
+  blip(pan,t,720*v,190*v,.028,.5*a,.085*size**.5,.001);rub(pan,t+.002,1500,.3*a,.06);
+  if(size>1.5)rub(pan,t+.012,2400,.16*a,.05+.05*size);
+}
+// a bubble that is already flat only crackles a little
+function crinkle(side){
+  if(!live())return;
+  const t=ac.currentTime+.002,pan=ac.createStereoPanner?ac.createStereoPanner():ac.createGain();
+  if(pan.pan)pan.pan.value=side;pan.connect(out);
+  for(let i=0;i<4;i++)tap(pan,t+i*.011+Math.random()*.012,'bandpass',2400+Math.random()*2600,1.4,.16+Math.random()*.16);
+}
+
+// strain: how far it is stretched (+) or squeezed (-). rate: how fast that is changing
+const pitchOf=(id,strain)=>low(id,150)*2**Math.max(-.6,Math.min(1.5,strain*1.1));
+let loud=0;
+function strainSound(id,strain,rate,side){
+  if(!pull||!live())return;
+  const t=ac.currentTime,want=1-Math.exp(-Math.max(0,Math.abs(rate)-.06)*.9),f=pitchOf(id,strain),up=rate>0?1:.62;
+  if(want<.002&&loud<.002)return;
+  const quick=loud<.02?.001:.03,to=(p,v,k=quick)=>p.setTargetAtTime(v,t,k);   // from silence, start right on this roll's note
+  to(pull.level.gain,want*.3,want>loud?.025:.07);loud=want;
+  to(pull.tone.frequency,f);to(pull.edgy.frequency,f*1.006);
+  to(pull.lp.frequency,Math.max(480,f*(1.8+2.6*want)*up));                    // stretching opens the sound, squeezing muffles it
+  to(pull.bp.frequency,Math.max(400,720*2**Math.min(1.6,strain*1.3)*up));to(pull.dragG.gain,rate>0?.75:1.05);
+  to(pull.slip.frequency,9+24*want);if(pull.pan.pan)to(pull.pan.pan,side);
+}
+// letting go: stretched rubber drops back down, squeezed rubber fills out again
+function snap(id,strain,side){
+  const a=Math.min(.34,Math.abs(strain)*.42);if(!live()||a<.05)return;
+  const t=ac.currentTime+.002,f=low(id,150),from=pitchOf(id,strain),pan=ac.createStereoPanner?ac.createStereoPanner():ac.createGain();
+  if(pan.pan)pan.pan.value=side;pan.connect(out);
+  blip(pan,t,from,f*.92,.085,a,.34);blip(pan,t,from*2,f*1.84,.085,a*.35,.17);rub(pan,t,strain>0?1500:700,a*.5,.06);
+}
+
+/* ---------- vibration, where the phone allows it ---------- */
+const buzzer=$('buzz'),ios=/iP(hone|od|ad)/.test(navigator.userAgent);
+let lastBuzz=0;
+function buzz(ms){
+  const t=performance.now();if(t-lastBuzz<45)return;lastBuzz=t;
+  try{if(navigator.vibrate)navigator.vibrate(ms);else if(ios)buzzer.click()}catch{}
+}
+
+/* ---------- physics, in rolls and seconds ---------- */
+const INVITE=162;                             // the roll behind the middle of the bubble wrap: a bright one
+let q=INVITE+.5,vel=0,shear=0,shearV=0,blur=0,held=false;
+let shown=q,tick=Math.floor(q),before=0,beforeT=0,wheel=0,wheelT=0,still=0;
+const T={x:0},aim={x:0},rip=[[0,0,9,0],[0,0,9,0],[0,0,9,0]];let ri=0;
+const at=e=>({x:e.clientX-w/2,y:e.clientY-h/2});
+// a point on the drum moves faster than the glass near its top and bottom
+const roll=y=>{const Q=h*.565;return Q*Math.asin(Math.max(-.97,Math.min(.97,y/Q)))/G};
+const ripple=(x,y,a)=>{if(calm)a*=.3;rip[ri=(ri+1)%3]=[x,y,0,a]};
+// every wave on the drum right now: x, y, radius, strength. The last one runs ahead of a change of look
+const waves=()=>[...rip.map(([x,y,age,a])=>[x,y,age*560,a*Math.exp(-age*2.4)]),swap&&!calm?[swap.x,swap.y,reach(swap.t),.14]:[0,0,0,0]];
+// where a point on the glass lands on the drum: lay() from the shader, in script. Keep the two in step
+const smooth=(a,b,x)=>{x=Math.max(0,Math.min(1,(x-a)/(b-a)));return x*x*(3-2*x)};
+function lay(x,y){
+  const Q=h*.565,dx=x-T.x,wd=Math.min(Math.max(w*.42,150),420);
+  let v=Q*Math.asin(Math.max(-.995,Math.min(.995,y/Q)))/G+shown-shear*(1-Math.exp(-dx*dx/(wd*wd)));
+  for(const [rx,ry,far,a] of waves()){const q=Math.hypot(x-rx,y-ry)-far;v+=a*Math.sin(q/30)*Math.exp(-q*q/8000)}
+  return v+.36*smooth(.2,.9,Math.sin(mod(v,960)*TAU/160-1.3))*Math.sin(x/27);
+}
+const bell=(x,c,iw)=>Math.exp(-(((x-c)*iw)**2));
+const shift=(s,e)=>{const k=e-s.n;return k<.5?s.a*Math.max(0,1+k/s.up):s.b*Math.max(0,1-(k-1)/s.dn)};
+const edge=(e,x)=>slots.reduce((o,s)=>o+bell(x,s.x,s.iw)*shift(s,e),e);
+// which roll is there, as drawn right now, and on bead rows the middle of the bead
+function place(x,y){
+  const v=lay(x,y);let n=Math.floor(v);
+  for(let i=0;i<10;i++){if(v<edge(n,x))n--;else if(v>=edge(n+1,x))n++;else break}
+  const cw=beadWidth(mod(n,960)),off=.5*cw*(mod(n,960)%2);let m=x;
+  for(const s of slots)if(s.n===n)m-=s.u*bell(x,s.ux,s.iu)+s.k*(x-s.x)*bell(x,s.x,s.iw);
+  const k=Math.floor((m/G+off)/cw+.5);
+  return {n,bead:beady(n),cw,k,c:(k*cw-off)*G};
+}
+const beady=id=>smooth(.1,.62,Math.sin(mod(id,960)*TAU/120))>.3;
+// popping the plastic. A tube is one long bubble, all the way across; round_() here is `shut` in the shader
+const round_=id=>smooth(.1,.62,Math.sin(id*TAU/120))>=.2;
+let popping=[];                                               // bubbles on their way down
+function popAt(f,side){
+  const id=mod(f.n,960),bub=round_(id),k=bub?f.k:0;
+  if(k<-32||k>31)return;
+  const i=id*64+k+32;
+  if(pops[i]){crinkle(side);buzz(4);return}
+  pops[i]=1;popping.push({i,p:0});burst(side,bub?f.cw:5);buzz(14);
+  if(!calm)ripple(f.x,f.y,bub?.16:.24);
+}
+function deflate(dt){
+  gl.activeTexture(gl.TEXTURE2);
+  for(const o of popping){
+    o.p=Math.min(1,o.p+dt/.05);pops[o.i]=Math.max(1,Math.round(255*o.p));
+    gl.texSubImage2D(gl.TEXTURE_2D,0,o.i%64,Math.floor(o.i/64),1,1,gl.LUMINANCE,gl.UNSIGNED_BYTE,pops.subarray(o.i,o.i+1));
+  }
+  popping=popping.filter(o=>o.p<1);
+}
+/* ---------- touches: each belongs to the roll it lands on, and rings on for a moment after it lifts ---------- */
+let touches=[],pairs=[],slots=[],share=1,carry={v:0,t:-1e9};
+const fingers=()=>touches.filter(f=>f.down);
+// speed of one finger over its last moments, in rolls a second
+function speed(f){
+  const t=performance.now(),a=f.trail[0],l=f.trail[f.trail.length-1];
+  return t-l[0]>70||l[0]-a[0]<4?0:(l[1]-a[1])/(l[0]-a[0])*1000;
+}
+// neighbouring fingers on the same roll stretch or bunch what is between them
+function pairUp(){
+  const want=[];
+  for(const n of new Set(fingers().map(f=>f.n))){
+    const row=fingers().filter(f=>f.n===n).sort((a,b)=>a.x-b.x);
+    for(let i=1;i<row.length;i++)want.push([row[i-1],row[i]]);
+  }
+  for(const p of pairs)p.on=want.some(([a,b])=>(p.f===a&&p.g===b)||(p.f===b&&p.g===a));
+  for(const [f,g] of want)if(!pairs.some(p=>p.on&&((p.f===f&&p.g===g)||(p.f===g&&p.g===f))))
+    pairs.push({f,g,n:f.n,on:true,d0:Math.max(48,Math.abs(f.x-g.x)),s:0,sv:0,x:0,wd:G});
+  if(pairs.filter(p=>p.on).length>4)pairs.filter(p=>p.on).slice(4).forEach(p=>p.on=false);
+}
+/* ---------- the bubble wrap that covers the drum until someone pops it ---------- */
+// Its bubbles lie exactly over the beads, so each one can turn into the bead behind it.
+// Swiping does nothing here. A tap does: it pops a bubble, and Safari only lets sound start on a tap.
+let wrap={id:null,row:INVITE,col:0,x:0,y:0,p:0,pv:0,gone:0,t:-1,far:0},glide=null;   // glide: the slow roll that follows
+const sealed=()=>!!wrap&&wrap.t<0;
+function aimAt(x,y){                                          // the bubble under a point
+  const row=Math.floor(y/G+.5)+INVITE,off=.5*mod(row,2),col=Math.floor(x/G+off+.5);
+  Object.assign(wrap,{row,col,x:(col-off)*G,y:(row-INVITE)*G});
+}
+const corner=(x,y)=>Math.hypot(w/2+Math.abs(x),h/2+Math.abs(y));   // from a point to the furthest corner
+function burstWrap(){
+  const {x,y}=wrap,now=performance.now();
+  wrap.id=null;wrap.t=0;wrap.far=corner(x,y);
+  burst(Math.max(-.6,Math.min(.6,x/(w||1)*1.4)));buzz(14);
+  T.x=aim.x=x;glide=calm?null:-1.5;
+  if(!calm){
+    ripple(x,y,.42);                                           // the drum behind it takes the same wave, and its bead springs up
+    touches.push({id:-1,down:false,off:now,...place(x,y),x,y,x0:x,y0:y,ly:0,t:now,still:true,trail:[[now,0]],p:1,pv:0,r:0,d:0,dv:0,u:0,uv:0,up:2,dn:2});
+  }
+  dress(0);
+}
+// how far the ripple has reached, in css px
+const reach=t=>t<.07?0:560*(t-.07)+300*(t-.07)**2;
+function unwrap(dt){
+  if(wrap.t<0){
+    wrap.pv+=(700*((wrap.id===null?0:1)-wrap.p)-34*wrap.pv)*dt;wrap.p+=wrap.pv*dt;
+    return;
+  }
+  wrap.t+=dt;wrap.gone=Math.min(1,wrap.gone+dt/.05);
+  if(calm?wrap.t>.7:reach(wrap.t)>wrap.far+260){
+    wrap=null;gl.deleteProgram(sheet);sheet=null;fit=1;sum=0;count=-10;   // only the drum is left to draw, so time it afresh
+  }
+}
+function drawWrap(id){
+  gl.useProgram(sheet);
+  if(wrap.t>=0||!warm){gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA)}
+  gl.uniform2f(UW.R,w,h);gl.uniform1f(UW.D,cv.width/w);gl.uniform1f(UW.F,shown-id);gl.uniform1f(UW.B,mod(id,960));gl.uniform1f(UW.G,G);
+  gl.uniform4f(UW.Z,wrap.x,wrap.y,wrap.t<0||calm?0:reach(wrap.t),wrap.t>=0&&calm?smooth(.05,.7,wrap.t):0);
+  gl.uniform4f(UW.P,wrap.row-id,wrap.col,Math.max(0,wrap.p),wrap.gone);
+  gl.drawArrays(gl.TRIANGLES,0,3);
+  gl.disable(gl.BLEND);gl.useProgram(drum);
+}
+/* ---------- two looks for the drum: glossy colour, and clear bubble wrap. A pinch or a spread changes it ---------- */
+let look=0,swap=null;
+function dress(to){
+  document.documentElement.classList.toggle('open',!to);
+  cv.setAttribute('aria-label',`An endless drum of ${to?'clear bubble wrap':'soft glossy rolls'}. Drag, flick, use the wheel or the arrow keys to scroll. ${to?'Tap to pop a bubble. ':''}Pinch to change how it looks.`);
+}
+function flip(x,y){
+  if(wrap||swap)return false;
+  swap={x,y,t:0,to:1-look,far:corner(x,y)};dress(swap.to);
+  if(swap.to){popping=[];pops.fill(0);sendPops()}             // always a fresh sheet
+  if(!calm)ripple(x,y,.42);
+  burst(Math.max(-.6,Math.min(.6,x/(w||1)*1.4)));buzz(14);
+  return true;
+}
+function spread(dt){
+  swap.t+=dt;
+  if(calm?swap.t>.7:reach(swap.t)>swap.far+260){look=swap.to;swap=null;fit=1;sum=0;count=-10}   // the looks differ in cost, so time it afresh
+}
+// how far a pinch has to go, as a natural log: 1.65 times wider, or down to 0.6. Once per gesture
+const PINCH=.5;
+let pad={sum:0,t:0,done:false};                               // the same on a trackpad
+function padPinch(sum,e){pad.sum=sum;if(!pad.done&&Math.abs(sum)>PINCH){const p=at(e);pad.done=flip(p.x,p.y)}}
+
+cv.addEventListener('pointerdown',e=>{
+  if(sealed()){
+    if(e.button||wrap.id!==null)return;
+    try{cv.setPointerCapture(e.pointerId)}catch{}
+    const p=at(e);aimAt(p.x,p.y);wrap.id=e.pointerId;wrap.x0=p.x;wrap.y0=p.y;pat(.12);buzz(6);return;
+  }
+  const down=fingers();if(e.button||down.length>=8||down.some(f=>f.id===e.pointerId))return;
+  try{cv.setPointerCapture(e.pointerId)}catch{}
+  const now=performance.now(),p=at(e),hit=Math.min(1,Math.abs(vel)/25),y=roll(p.y);
+  if(touches.length>=8)touches.splice(touches.findIndex(f=>!f.down),1);
+  touches.push({id:e.pointerId,down:true,...place(p.x,p.y),x:p.x,y:p.y,x0:p.x,y0:p.y,ly:y,t:now,still:Math.abs(vel)<4,trail:[[now,y]],
+    p:0,pv:calm?0:11,r:0,d:0,dv:0,u:0,uv:0,up:2,dn:2});
+  if(!down.length){
+    before=vel;beforeT=now;shearV-=vel*.28;vel=0;wheel=0;
+    if(Math.abs(shear)<.05)T.x=p.x;
+    if(hit>.1)ripple(p.x,p.y,.45*hit);                         // catching a fast drum sends a wave through it
+  }
+  share=1/(down.length+1);carry.t=-1e9;glide=null;held=true;
+  pairUp();pat(.12+.3*hit);buzz(8+hit*14);
+});
+cv.addEventListener('pointermove',e=>{
+  if(sealed()){const p=at(e);if(e.pointerId===wrap.id&&Math.hypot(p.x-wrap.x0,p.y-wrap.y0)>12)wrap.id=null;return}
+  const f=touches.find(f=>f.down&&f.id===e.pointerId);if(!f)return;
+  const p=at(e),y=roll(p.y),dy=y-f.ly,t=performance.now();
+  f.x=p.x;f.y=p.y;f.ly=y;f.trail.push([t,y]);while(f.trail.length>2&&t-f.trail[0][0]>90)f.trail.shift();
+  if(Math.hypot(p.x-f.x0,p.y-f.y0)>10)f.still=false;
+  // what the fingers do together scrolls; what each does on its own pulls at its roll
+  q-=dy*share;f.r+=dy;
+  for(const o of touches)if(o.down)o.r-=dy*share;
+});
+function lift(id,kind){
+  if(sealed()){if(id===wrap.id){if(kind==='pointerup')burstWrap();else wrap.id=null}return}
+  const f=touches.find(f=>f.down&&f.id===id);if(!f)return;
+  const now=performance.now(),all=fingers().map(speed);
+  f.down=false;f.off=now;pairUp();
+  // a tap is short, stays put, and did not land on a drum that was flying past
+  // on plastic it may be a slower press
+  const plastic=look===1&&!swap;
+  if(kind==='pointerup'&&f.still&&now-f.t<(plastic?700:280)){
+    const side=Math.max(-.6,Math.min(.6,f.x/(w||1)*1.4));
+    if(plastic)popAt(f,side);
+    else{if(!calm)f.pv-=7;pop(f.n,f.bead,side);buzz(10)}
+  }
+  const rest=fingers();
+  if(rest.length){
+    // only speed that every finger shared may carry into a fling
+    if(now-carry.t>140){
+      const s=Math.sign(all[0]);carry.v=kind==='pointerup'&&all.every(v=>v*s>0)?s*Math.min(...all.map(Math.abs)):0;
+    }
+    carry.t=now;for(const o of rest)o.trail=[[now,o.ly]];
+    return;
+  }
+  held=false;
+  let v=kind!=='pointerup'?0:-1.12*(now-carry.t<140?carry.v:all[0]);
+  if(Math.abs(v)>4&&v*before>0&&now-beforeT<420)v+=before*.75;   // repeated flicks build up
+  vel=Math.max(-75,Math.min(75,v));
+}
+for(const n of ['pointerup','pointercancel','lostpointercapture'])cv.addEventListener(n,e=>lift(e.pointerId,n));
+const letGo=()=>{if(sealed())wrap.id=null;fingers().forEach(f=>lift(f.id,'cancel'))};
+addEventListener('blur',letGo);
+// springs for every touch and pair, d seconds at a time
+function wobble(d,now){
+  const damp=calm?3:1,spring=(o,x,v,to,k,c)=>{o[v]+=(k*(to-o[x])-c*damp*o[v])*d;o[x]+=o[v]*d};
+  for(const f of touches){
+    if(f.down){
+      const mates=touches.some(o=>o!==f&&o.down&&o.n===f.n),far=G*(mates?2.6:.8);
+      spring(f,'p','pv',(calm?.5:1)*(1+.28*(1-Math.exp((f.t-now)/900))),700,30);   // slowly gives while held
+      spring(f,'d','dv',3.5*Math.tanh(f.r/3.5),900,46);
+      spring(f,'u','uv',f.bead?far*Math.tanh((f.x-f.x0)/far):0,900,46);
+    }else{
+      spring(f,'p','pv',0,430,8.5);spring(f,'d','dv',0,300,7.5);spring(f,'u','uv',0,300,7.5);
+    }
+  }
+  for(const p of pairs){
+    if(p.on){
+      const D=Math.abs(p.f.x-p.g.x),e=D/p.d0-1;
+      p.x=(p.f.x+p.g.x)/2;p.wd=Math.max(G*.55,D*.36);
+      spring(p,'s','sv',e>0?1/(1+1.1*e)-1:-.95*e,700,40);
+    }else spring(p,'s','sv',0,260,6.5);
+  }
+}
+// turn touches into edge shifts for the shader, and limit them so that no roll can ever fold over
+function shape(dt,now){
+  const quiet=o=>['p','d','s'].every(k=>!(Math.abs(o[k])>.004))&&!(Math.abs(o.u)>.3)&&['pv','dv','sv'].every(k=>!(Math.abs(o[k])>.08))&&!(Math.abs(o.uv)>6);
+  const gone=o=>quiet(o)||Math.abs(o.n-q)>16;
+  touches=touches.filter(f=>f.down||!gone(f));pairs=pairs.filter(p=>p.on||!gone(p));
+  if(pairs.length>4)pairs=[...pairs.filter(p=>!p.on),...pairs.filter(p=>p.on)].slice(-4);
+  const down=fingers(),ease=1-Math.exp(-dt*14);
+  if(down.length===1)down[0].r*=Math.exp(-dt*7);
+  if(down.length)share+=(1/down.length-share)*(1-Math.exp(-dt*9));
+  slots=[];
+  for(const f of touches){
+    if(f.down){                                                // slack is taken up as far as the next finger
+      const reach=o=>{const k=Math.min(...down.map(x=>o*(x.n-f.n)).filter(k=>k>0));return k<20?Math.max(1,k-1):2+2*Math.abs(f.d)};
+      const up=reach(-1),dn=reach(1);
+      f.up+=(up-f.up)*ease;f.dn+=(dn-f.dn)*ease;
+    }
+    const spread=f.down?1:1+Math.min(1.2,(now-f.off)/500),wd=((f.bead?f.cw*.62:1.15)*spread+.9*Math.abs(f.d))*G,half=.19*f.p;
+    slots.push({n:f.n,a:f.d-half,b:f.d+half,x:f.bead?f.c+f.u:f.x,iw:1/wd,up:f.up,dn:f.dn,p:f.p,
+      u:f.u,ux:f.x,iu:1/Math.max(1.2*G,2.2*Math.abs(f.u)),k:f.bead?.16*f.p:0});
+  }
+  for(const p of pairs)slots.push({n:p.n,a:-p.s/2,b:p.s/2,x:p.x,iw:1/p.wd,up:2,dn:2,p:0,u:0,ux:0,iu:1/G,k:0});
+  // the worst squeeze on any roll, as if every touch were at full strength in one column
+  let worst=0;
+  for(const s of slots)for(let j=s.n-Math.ceil(s.up)-1;j<=s.n+Math.ceil(s.dn)+1;j++)
+    worst=Math.max(worst,-slots.reduce((m,o)=>m+Math.min(0,shift(o,j+1)-shift(o,j)),0));
+  const cap=.74,tame=worst>0?cap*Math.tanh(worst/cap)/worst:1;
+  for(const s of slots){s.a*=tame;s.b*=tame}
+  for(const n of new Set(slots.map(s=>s.n))){                    // the same limit for beads, sideways
+    const row=slots.filter(s=>s.n===n),t=row.reduce((m,s)=>m+Math.abs(s.u)*.858*s.iu+Math.abs(s.k),0),k=t>0?.92*Math.tanh(t/.92)/t:1;
+    for(const s of row){s.u*=k;s.k*=k}
+  }
+}
+// what the fingers are doing to the material, for the stretch sound: pinching with two or more, or one swiping along a roll
+const grip={n:0,mode:0,strain:0,rate:0,base:1,count:0,from:0,done:false,slide:0,x:0,y:0,id:0,side:0};
+function feel(dt){
+  const down=fingers(),n=down.length,g=grip,mode=Math.min(n,2),ease=1-Math.exp(-dt*22);let rate=0;
+  if(g.mode===2&&mode<2){snap(g.id,g.strain,g.side);g.strain=0}
+  else if(g.mode===1&&!mode){snap(g.id,g.strain*.6,g.side);g.strain=0}
+  if(mode===2){
+    const cx=down.reduce((m,f)=>m+f.x,0)/n,cy=down.reduce((m,f)=>m+f.y,0)/n;
+    const size=Math.max(24,down.reduce((m,f)=>m+Math.hypot(f.x-cx,f.y-cy),0)/n);
+    if(g.mode!==2){g.strain=0;g.from=size;g.done=false}
+    if(g.mode!==2||g.count!==n)g.base=size/Math.exp(g.strain);  // another finger joining must not jump
+    const now=Math.log(size/g.base);rate=(now-g.strain)/dt;g.strain=now;
+    g.id=down[0].n;g.side=cx/(w||1);
+    if(!g.done&&Math.abs(now)>PINCH&&Math.abs(size-g.from)>30)g.done=flip(cx,cy);
+  }else if(mode===1){
+    const f=down[0];
+    if(g.mode!==1||g.n!==f.id){g.n=f.id;g.slide=0;g.x=f.x;g.y=f.y}
+    // only the part of the movement that runs along the roll; scrolling across them stays quiet
+    const vx=(f.x-g.x)/dt,vy=(f.y-g.y)/dt,along=vx*smooth(.8,1.7,Math.abs(vx)/(Math.abs(vy)+1));
+    g.x=f.x;g.y=f.y;g.slide+=along*dt;
+    const now=.95*Math.tanh(Math.abs(g.slide)/(2.6*G));
+    rate=Math.sign(now-g.strain||1)*Math.abs(along)/(2.6*G);g.strain=now;
+    g.id=f.n;g.side=f.x/(w||1);
+  }
+  g.rate+=(rate-g.rate)*ease;g.mode=mode;g.count=n;
+  strainSound(g.id,g.strain,mode?g.rate:0,g.side);
+}
+for(const n of ['touchstart','touchmove'])cv.addEventListener(n,e=>{if(e.cancelable)e.preventDefault()},{passive:false});
+addEventListener('gesturestart',e=>{e.preventDefault();pad.done=false},{passive:false});
+addEventListener('gesturechange',e=>{e.preventDefault();if(!sealed()&&!fingers().length)padPinch(Math.log(e.scale||1),e)},{passive:false});   // Safari on a Mac
+for(const n of GESTURES)addEventListener(n,wake,true);
+addEventListener('contextmenu',e=>e.preventDefault());
+cv.addEventListener('wheel',e=>{
+  e.preventDefault();if(sealed())return;
+  if(e.ctrlKey){                                               // how other browsers report a trackpad pinch
+    const t=performance.now();if(t-pad.t>250){pad.sum=0;pad.done=false}
+    pad.t=t;padPinch(pad.sum-e.deltaY*.01,e);return;
+  }
+  glide=null;
+  wheel+=e.deltaY*(e.deltaMode===1?18:e.deltaMode===2?h:1)/G*.9;wheelT=performance.now();
+  aim.x=at(e).x;
+},{passive:false});
+cv.addEventListener('mousemove',e=>{if(!held)aim.x=at(e).x});
+addEventListener('keydown',e=>{
+  if(e.target.closest&&e.target.closest('button')&&(e.key===' '||e.key==='Enter'))return;
+  if(sealed()){if((e.key===' '||e.key==='Enter')&&!e.repeat){e.preventDefault();aimAt(0,0);burstWrap()}return}
+  const k={ArrowDown:5,ArrowUp:-5,PageDown:24,PageUp:-24,' ':e.shiftKey?-24:24}[e.key];
+  if(k){e.preventDefault();glide=null;vel=Math.max(-75,Math.min(75,vel+k))}
+});
+
+function step(dt){
+  const was=q;
+  if(wheel){const m=wheel*(1-Math.exp(-dt*14));q+=m;wheel-=m;vel=0;if(Math.abs(wheel)<.004)wheel=0}
+  else if(!held){
+    if(sealed()){}
+    else if(glide!==null){glide+=dt;q+=.9*smooth(.3,1.4,glide)*Math.exp(-glide/4)*dt;if(glide>9)glide=null}
+    else if(Math.abs(vel)>1.3){vel*=Math.exp(-dt/1.05);vel-=Math.sign(vel)*dt*.5;q+=vel*dt}
+    else if(performance.now()-wheelT>90){                       // settle softly into the nearest roll
+      const rest=Math.floor(q+vel*.16)+.5;
+      vel+=(-70*(q-rest)-8.5*vel)*dt;q+=vel*dt;
+    }
+  }
+  const v=(q-was)/dt;
+  return v;
+}
+let dragQ=q,seen=0;
+function frame(dt){
+  // two half steps keep the springs steady at low frame rates
+  const startQ=dragQ,clock=performance.now(),down=fingers();
+  const n=Math.max(1,Math.ceil(dt/.009));
+  for(let i=0;i<n;i++)step(dt/n);
+  dragQ=q;
+  const raw=(q-startQ)/dt;seen+=(raw-seen)*(1-Math.exp(-dt*26));
+  const sp=Math.abs(seen),goal=(calm?.3:1.35)*Math.tanh(seen/15);
+  for(let i=0;i<n;i++){const d=dt/n;
+    shearV+=(190*(goal-shear)-8.8*shearV)*d;shear+=shearV*d;
+    wobble(d,clock);
+  }
+  shear=Math.max(-2.4,Math.min(2.4,shear));
+  if(down.length)aim.x=down.reduce((m,f)=>m+f.x,0)/down.length;
+  if(wrap)unwrap(dt);
+  if(swap)spread(dt);
+  if(popping.length)deflate(dt);
+  T.x+=(aim.x-T.x)*(1-Math.exp(-dt*(held?38:9)));shape(dt,clock);feel(dt);
+  const per=sp*Math.max(dt,1/75),b=Math.max(0,Math.min(1,(per-.2)/.42));
+  blur+=(b*b*(3-2*b)-blur)*(1-Math.exp(-dt*16));
+  for(const r of rip)r[2]+=dt;
+  const mag=.42/(1+sp*sp/30);shown=q+mag*Math.sin(TAU*q)/TAU;
+  // one click for every roll that went by
+  const now=Math.floor(q);
+  if(now!==tick){
+    const dir=Math.sign(now-tick),cnt=Math.abs(now-tick);
+    for(let i=1;i<=Math.min(cnt,4);i++)note(tick+dir*i,(i-1)/Math.min(cnt,4)*dt,sp);
+    buzz(sp>20?3:6);
+    tick=now;
+  }
+  if(air){const t=ac.currentTime;air.gain.setTargetAtTime(Math.min(.34,(sp/60)**1.4*.4),t,.06);airF.frequency.setTargetAtTime(180+sp*26,t,.06)}
+  $('sound').classList.toggle('away',held||sp>3);
+  still=!held&&!swap&&!popping.length&&(!wrap||(sealed()&&wrap.id===null&&Math.abs(wrap.p)+Math.abs(wrap.pv)<.004))&&glide===null&&sp<.004&&Math.abs(shear)+Math.abs(shearV)<.002&&!slots.length&&rip.every(r=>r[2]>2.5)&&Math.abs(aim.x-T.x)<.5?still+1:0;
+}
+function draw(){
+  const id=Math.floor(shown);
+  gl.viewport(0,0,cv.width,cv.height);
+  // the first time, draw all of it as it is mid-ripple, so the GPU has everything ready and the pop does not stutter
+  if(sealed()&&warm)return drawWrap(id);
+  gl.uniform2f(U.R,w,h);gl.uniform1f(U.D,cv.width/w);gl.uniform1f(U.F,shown-id);gl.uniform1f(U.B,mod(id,960));
+  gl.uniform1f(U.S,shear);gl.uniform1f(U.T,T.x);gl.uniform1f(U.M,blur);gl.uniform1f(U.G,G);
+  gl.uniform4fv(U.W,waves().flat());
+  gl.uniform1f(U.H,swap&&calm?look+(swap.to-look)*smooth(0,.7,swap.t):look);
+  gl.uniform4f(U.C,...(swap&&!calm?[swap.x,swap.y,reach(swap.t),swap.to?1:-1]:[0,0,0,0]));
+  gl.uniform1i(U.J,slots.length);
+  if(slots.length){
+    gl.uniform2f(U.V,Math.min(...slots.map(s=>s.n-s.up))-id-1,Math.max(...slots.map(s=>s.n+s.dn))-id+2);
+    gl.uniform4fv(U.X,slots.flatMap(s=>[s.n-id,s.a,s.b,s.x]));
+    gl.uniform4fv(U.Y,slots.flatMap(s=>[s.iw,s.up,s.dn,s.p]));
+    gl.uniform4fv(U.Z,slots.flatMap(s=>[s.u,s.ux,s.iu,s.k]));
+  }
+  gl.drawArrays(gl.TRIANGLES,0,3);
+  if(wrap)drawWrap(id);
+  warm=true;
+}
+let last=0;
+function loop(t){
+  requestAnimationFrame(loop);
+  const real=(t-last)/1000;last=t;
+  if(!ok||!w||real<=0)return;
+  frame(Math.min(real,.05));
+  const rest=still>=3;
+  if(rest&&!dirty&&still>6)return;             // a few last frames at full resolution, then nothing to do
+  useScale(rest?1:fit);draw();dirty=false;
+  if(!rest&&real<.6&&++count>0){sum+=real;if(count>=30||(count>4&&sum>.8)){judge(sum/count);sum=count=0}}
+}
+if(gl){
+  try{
+    setup();size();
+    const ro=new ResizeObserver(es=>size(es[es.length-1]));
+    try{ro.observe(cv,{box:'device-pixel-content-box'})}catch{ro.observe(cv)}
+    cv.addEventListener('webglcontextlost',e=>{e.preventDefault();ok=false});
+    cv.addEventListener('webglcontextrestored',()=>{setup();dirty=true});
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)letGo();if(!document.hidden)back();else if(ac)ac.suspend().catch(()=>{})});
+    addEventListener('pageshow',back);addEventListener('focus',wake);
+    requestAnimationFrame(loop);
+  }catch(e){console.error(e);$('fail').hidden=false}
+}else $('fail').hidden=false;
+}
+</script>
+</body></html>
