@@ -735,7 +735,7 @@ function pairUp(){
 /* ---------- the bubble wrap that covers the drum until someone pops it ---------- */
 // Its bubbles lie exactly over the beads, so each one can turn into the bead behind it.
 // Swiping does nothing here. A tap does: it pops a bubble, and Safari only lets sound start on a tap.
-let wrap={id:null,row:INVITE,col:0,x:0,y:0,p:0,pv:0,gone:0,t:-1,far:0},glide=null;   // glide: the slow roll that follows
+let wrap={id:null,row:INVITE,col:0,x:0,y:0,p:0,pv:0,gone:0,t:-1,far:0},glide=null,soft=1;   // glide: the clock of the slow roll that follows. Taps only pause it; soft eases it back in
 const sealed=()=>!!wrap&&wrap.t<0;
 function aimAt(x,y){                                          // the bubble under a point
   const row=Math.floor(y/G+.5)+INVITE,off=.5*mod(row,2),col=Math.floor(x/G+off+.5);
@@ -746,7 +746,7 @@ function burstWrap(){
   const {x,y}=wrap,now=performance.now();
   wrap.id=null;wrap.t=0;wrap.far=corner(x,y);
   burst(Math.max(-.6,Math.min(.6,x/(w||1)*1.4)));buzz(14);
-  T.x=aim.x=x;glide=calm?null:-1.5;
+  T.x=aim.x=x;glide=calm?null:-.96;soft=1;              // it starts to move at .3, so 1.26 s after the pop
   if(!calm){
     ripple(x,y,.42);                                           // the drum behind it takes the same wave, and its bead springs up
     touches.push({id:-1,down:false,off:now,...place(x,y),x,y,x0:x,y0:y,ly:0,t:now,still:true,trail:[[now,0]],p:1,pv:0,r:0,d:0,dv:0,u:0,uv:0,up:2,dn:2});
@@ -814,7 +814,7 @@ cv.addEventListener('pointerdown',e=>{
     if(Math.abs(shear)<.05)T.x=p.x;
     if(hit>.1)ripple(p.x,p.y,.45*hit);                         // catching a fast drum sends a wave through it
   }
-  share=1/(down.length+1);carry.t=-1e9;glide=null;held=true;
+  share=1/(down.length+1);carry.t=-1e9;held=true;
   pairUp();pat(.12+.3*hit);buzz(8+hit*14);
 });
 cv.addEventListener('pointermove',e=>{
@@ -822,7 +822,7 @@ cv.addEventListener('pointermove',e=>{
   const f=touches.find(f=>f.down&&f.id===e.pointerId);if(!f)return;
   const p=at(e),y=roll(p.y),dy=y-f.ly,t=performance.now();
   f.x=p.x;f.y=p.y;f.ly=y;f.trail.push([t,y]);while(f.trail.length>2&&t-f.trail[0][0]>90)f.trail.shift();
-  if(Math.hypot(p.x-f.x0,p.y-f.y0)>10)f.still=false;
+  if(Math.hypot(p.x-f.x0,p.y-f.y0)>10){f.still=false;glide=null}
   // what the fingers do together scrolls; what each does on its own pulls at its roll
   q-=dy*share;f.r+=dy;
   for(const o of touches)if(o.down)o.r-=dy*share;
@@ -965,13 +965,14 @@ function step(dt){
   if(wheel){const m=wheel*(1-Math.exp(-dt*14));q+=m;wheel-=m;vel=0;if(Math.abs(wheel)<.004)wheel=0}
   else if(!held){
     if(sealed()){}
-    else if(glide!==null){glide+=dt;q+=.9*smooth(.3,1.4,glide)*Math.exp(-glide/4)*dt;if(glide>9)glide=null}
+    else if(glide!==null){vel=0;glide+=dt;soft+=(1-soft)*(1-Math.exp(-dt*4));q+=.9*soft*smooth(.3,1.4,glide)*Math.exp(-glide/4)*dt;if(glide>9)glide=null}
     else if(Math.abs(vel)>1.3){vel*=Math.exp(-dt/1.05);vel-=Math.sign(vel)*dt*.5;q+=vel*dt}
     else if(performance.now()-wheelT>90){                       // settle softly into the nearest roll
       const rest=Math.floor(q+vel*.16)+.5;
       vel+=(-70*(q-rest)-8.5*vel)*dt;q+=vel*dt;
     }
   }
+  else if(glide!==null){soft=0;if(glide<.3)glide=Math.min(.3,glide+dt)}   // a finger is down: the wait runs on, the roll pauses
   const v=(q-was)/dt;
   return v;
 }
