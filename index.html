@@ -14,7 +14,8 @@
 :root{color-scheme:dark}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none;background:#87949b;transition:background 1.2s;color:#fff;font:16px/1.5 system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
-html.open,.open body{background:#7c2a3e}
+html.open,.open body{background:var(--top,#7c2a3e)}
+html.home,.home body{transition:background .3s linear}
 canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab;outline:none}
 canvas:active{cursor:grabbing}
 /* iPhone: see bleed() */
@@ -360,6 +361,7 @@ const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
 const gl=cv.getContext('webgl',{antialias:false,alpha:false,powerPreference:'high-performance'});
 
 /* ---------- picture ---------- */
+const inks={};
 let U={},UW={},ok=false,drum,sheet,warm=false;
 const TAU=Math.PI*2,mod=(a,b)=>((a%b)+b)%b;
 const hash=n=>{const x=Math.sin(n*12.9898+4.1)*43758.5453;return x-Math.floor(x)};
@@ -383,10 +385,10 @@ function setup(){
   const pal=['#ea5f38','#f39a8c','#f3dfc6','#a5b795','#1d7473','#27477a','#93a4e0','#c0809f','#86293f','#dd9c3c'];
   const rgb=pal.map(h=>[1,3,5].map(i=>(parseInt(h.slice(i,i+2),16)/255)**2.2));
   const mixAt=n=>{const k=mod(n/24,10),i=Math.floor(k),x=Math.max(0,Math.min(1,(k-i-.12)/.76)),f=x*x*(3-2*x);return rgb[i].map((a,j)=>a+(rgb[(i+1)%10][j]-a)*f)};
-  const tex=(unit,name,n,filter,wrap,texel)=>{
+  const tex=(unit,name,n,filter,wrap,texel)=>{               // the colours are also kept in `inks`, for skyline()
     const d=new Uint8Array(n*4);
     for(let i=0;i<n;i++){const [r,g,b,a]=texel(i);[r,g,b].forEach((c,j)=>d[i*4+j]=Math.round(Math.sqrt(Math.min(1,c))*255));d[i*4+3]=a}
-    gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
+    inks[name]=d;gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,n,1,0,gl.RGBA,gl.UNSIGNED_BYTE,d);
     for(const [k,v] of [['MIN_FILTER',filter],['MAG_FILTER',filter],['WRAP_S',wrap],['WRAP_T',gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,gl['TEXTURE_'+k],v);
     gl.uniform1i(U[name],unit);
@@ -407,14 +409,14 @@ function sendPops(){gl.activeTexture(gl.TEXTURE2);gl.texImage2D(gl.TEXTURE_2D,0,
 // On iPhones, Safari shows ordinary page content behind the status bar and the address bar, but never anything
 // pinned to the screen. So there the canvas is part of a slightly longer page, reaches past the visible area by the
 // same amount above and below, and the page is held still. Its middle stays the middle of the visible area.
-const iphone=/iP(hone|od)/.test(navigator.userAgent)&&self===top;
+const iphone=/iP(hone|od)/.test(navigator.userAgent)&&self===top,home=iphone&&!!navigator.standalone;
 let over=0,tall=0;                                            // px past each edge; height of the whole screen
 function bleed(){
   if(!iphone)return;
   const wide=innerWidth>innerHeight,s=wide?Math.min(screen.width,screen.height):Math.max(screen.width,screen.height);
   over=Math.max(0,Math.min(240,Math.round(s-innerHeight)));tall=innerHeight+over;
   document.documentElement.classList.add('bleed');document.documentElement.classList.toggle('tab',!wide&&over>60&&!navigator.standalone);
-  document.documentElement.classList.toggle('home',!!navigator.standalone);
+  document.documentElement.classList.toggle('home',home);
   cv.style.height=innerHeight+2*over+'px';document.body.style.height=innerHeight+2*over+'px';
   hold();
 }
@@ -1010,7 +1012,22 @@ function frame(dt){
   if(air){const t=ac.currentTime;air.gain.setTargetAtTime(Math.min(.34,(sp/60)**1.4*.4),t,.06);airF.frequency.setTargetAtTime(180+sp*26,t,.06)}
   const there=held||sp>3?0:1;
   if(vis!==there){vis+=(there-vis)*(1-Math.exp(-dt*7));if(Math.abs(vis-there)<.01)vis=there;$('sound').style.opacity=.12+.88*vis}
+  skyline(clock);
   still=!held&&vis===1&&!swap&&!popping.length&&(!wrap||(sealed()&&wrap.id===null&&Math.abs(wrap.p)+Math.abs(wrap.pv)<.004))&&glide===null&&sp<.004&&Math.abs(shear)+Math.abs(shearV)<.002&&!slots.length&&rip.every(r=>r[2]>2.5)&&Math.abs(aim.x-T.x)<.5?still+1:0;
+}
+// Opened from the iPhone's Home Screen, iOS lays a blurred strip behind the clock, tinted with the page's background.
+// Nothing can remove it, so the background follows the rolls passing under it.
+let skyT=0,sky='';
+function skyline(now){
+  if(!home||now-skyT<120||(swap?swap.to:look)||sealed())return;
+  skyT=now;
+  const c=[0,0,0],m=Math.min(1,blur);
+  for(let i=0;i<8;i++){
+    const n=Math.floor(shown+roll(i*13-h/2)),a=mod(n,960)*4,b=Math.floor(mod(n,240)*256/240)*4;
+    for(let j=0;j<3;j++)c[j]+=((inks.N[a+j]/255)**2*(1-m)+(inks.K[b+j]/255)**2*m)/8;
+  }
+  const t=`rgb(${c.map(v=>Math.round(255*(v*.55+.035)**(1/2.2)))})`;
+  if(t!==sky)document.documentElement.style.setProperty('--top',sky=t);
 }
 function draw(){
   const id=Math.floor(shown);
