@@ -3,6 +3,13 @@
 <title>Endless nothing</title>
 <meta name="description" content="An endless scrolling toy with no content. It opens as a sheet of realistic bubble wrap: tap a bubble and it pops, and a ripple turns the sheet into a full-screen drum of glossy, soft-lit rolls and beads. Drag or flick it and it glides with heavy momentum, jiggles and clicks into place while colours slowly drift. Tap, stretch or squeeze the rolls; a wide pinch turns the drum into clear bubble wrap you can keep popping, and back. Every roll has its own note, with a button for sound.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<link rel="icon" type="image/png" sizes="32x32" href="icon-32.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="endless nothing">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <style>
 :root{color-scheme:dark}
 *{box-sizing:border-box}
@@ -10,6 +17,11 @@ html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none;backgrou
 html.open,.open body{background:#7c2a3e}
 canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab;outline:none}
 canvas:active{cursor:grabbing}
+/* iPhone: see bleed() */
+html.bleed,.bleed body{height:auto;overflow:visible}
+.bleed body{position:relative;scrollbar-width:none}
+.bleed canvas{position:absolute;inset:0 auto auto 0}
+.bleed #sound{touch-action:none}
 #sound{position:fixed;right:calc(14px + env(safe-area-inset-right,0px));bottom:calc(14px + env(safe-area-inset-bottom,0px));width:48px;height:48px;padding:0;border:0;border-radius:50%;background:rgba(20,8,12,.42);color:#fff;display:grid;place-items:center;transition:opacity .5s;cursor:pointer;touch-action:manipulation}
 #sound:focus-visible{outline:3px solid #fff;outline-offset:2px}
 #sound.away{opacity:.12}
@@ -380,6 +392,20 @@ function setup(){
 // popped bubbles, 0 to 255, 64 places along each of the 960 rolls
 const pops=new Uint8Array(64*960);
 function sendPops(){gl.activeTexture(gl.TEXTURE2);gl.texImage2D(gl.TEXTURE_2D,0,gl.LUMINANCE,64,960,0,gl.LUMINANCE,gl.UNSIGNED_BYTE,pops)}
+// On iPhones, Safari shows ordinary page content behind the status bar and the address bar, but never anything
+// pinned to the screen. So there the canvas is part of a slightly longer page, reaches past the visible area by the
+// same amount above and below, and the page is held still. Its middle stays the middle of the visible area.
+const iphone=/iP(hone|od)/.test(navigator.userAgent)&&self===top;
+let over=0,tall=0;                                            // px past each edge; height of the whole screen
+function bleed(){
+  if(!iphone)return;
+  const wide=innerWidth>innerHeight,s=wide?Math.min(screen.width,screen.height):Math.max(screen.width,screen.height);
+  over=Math.max(0,Math.min(240,Math.round(s-innerHeight)));tall=innerHeight+over;
+  document.documentElement.classList.add('bleed');
+  cv.style.height=innerHeight+2*over+'px';document.body.style.height=innerHeight+2*over+'px';
+  hold();
+}
+function hold(){if(iphone&&Math.abs(scrollY-over)>.5)scrollTo(0,over)}
 let w=0,h=0,G=64,full=[1,1],dirty=true;
 // Resolution is the screen's own. `fit` is the share of it used while moving, and only drops when the GPU
 // itself is measured to be too slow; a still picture is always drawn at full resolution.
@@ -387,7 +413,7 @@ let fit=1,capped=false,sum=0,count=-20,calmFor=0;
 function size(e){
   const b=cv.getBoundingClientRect(),d=devicePixelRatio||1,x=e&&e.devicePixelContentBoxSize&&e.devicePixelContentBoxSize[0];
   w=b.width;h=b.height;if(!w||!h)return;
-  G=Math.max(54,Math.min(84,h/12.5));
+  G=Math.max(54,Math.min(84,(tall||h)/12.5));
   full=[Math.round(w*d),Math.round(h*d)];
   if(x&&Math.abs(x.inlineSize-w*d)<2&&Math.abs(x.blockSize-h*d)<2)full=[x.inlineSize,x.blockSize];   // exact, where it can be trusted
   dirty=true;
@@ -624,7 +650,7 @@ const INVITE=162;                             // the roll behind the middle of t
 let q=INVITE+.5,vel=0,shear=0,shearV=0,blur=0,held=false;
 let shown=q,tick=Math.floor(q),before=0,beforeT=0,wheel=0,wheelT=0,still=0;
 const T={x:0},aim={x:0},rip=[[0,0,9,0],[0,0,9,0],[0,0,9,0]];let ri=0;
-const at=e=>({x:e.clientX-w/2,y:e.clientY-h/2});
+const at=e=>({x:e.clientX-w/2,y:e.clientY+(iphone?scrollY:0)-h/2});
 // a point on the drum moves faster than the glass near its top and bottom
 const roll=y=>{const Q=h*.565;return Q*Math.asin(Math.max(-.97,Math.min(.97,y/Q)))/G};
 const ripple=(x,y,a)=>{if(calm)a*=.3;rip[ri=(ri+1)%3]=[x,y,0,a]};
@@ -1002,7 +1028,8 @@ function loop(t){
 }
 if(gl){
   try{
-    setup();size();
+    if(iphone){history.scrollRestoration='manual';for(const n of ['resize','orientationchange','pageshow','load'])addEventListener(n,bleed);addEventListener('scroll',hold)}
+    bleed();setup();size();
     const ro=new ResizeObserver(es=>size(es[es.length-1]));
     try{ro.observe(cv,{box:'device-pixel-content-box'})}catch{ro.observe(cv)}
     cv.addEventListener('webglcontextlost',e=>{e.preventDefault();ok=false});
