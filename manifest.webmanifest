@@ -1,6 +1,6 @@
 {
   "name": "endless nothing",
-  "short_name": "endless",
+  "short_name": "endless nothing",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
