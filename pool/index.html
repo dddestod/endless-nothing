@@ -24,6 +24,9 @@ html.bleed,.bleed body{height:auto;overflow:visible}
 /* glass, like Safari's own buttons: the shader bends the picture under it (Lens), this softens it and adds the lit rim */
 .glass{position:fixed;right:var(--right);bottom:var(--bottom);width:48px;height:48px;padding:0;border:0;border-radius:50%;background:rgba(10,50,80,.16);-webkit-backdrop-filter:blur(1px) contrast(.6) brightness(.86) saturate(1.7);backdrop-filter:blur(1px) contrast(.6) brightness(.86) saturate(1.7);box-shadow:0 0 0 .5px rgba(0,0,0,.22),0 2px 10px rgba(0,0,0,.08),inset 0 0 0 .7px rgba(226,246,255,.2),inset 0 1px .5px rgba(230,248,255,.24),inset 0 -1px .5px rgba(230,248,255,.2);color:#fff;display:grid;place-items:center;transition:transform .35s cubic-bezier(.3,1.7,.5,1);cursor:pointer;touch-action:manipulation}
 .glass:active{transform:scale(1.1)}
+#notes{margin-right:60px}
+#notes svg{transition:opacity .25s}
+#sound[aria-pressed=false]~#notes svg{opacity:.45}             /* nothing to hear while sound is off */
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.glass{background:rgba(10,50,80,.45)}}
 .glass:focus-visible{outline:3px solid #fff;outline-offset:2px}
 .glass svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round}
@@ -58,6 +61,7 @@ div.tray .glass.bar.drag{visibility:visible;transition:none}
 <h1 class="hide">Endless pool</h1>
 <canvas id="c" tabindex="0" role="img" aria-label="A sunlit pool, seen from above. Tap, or press space, to dive in. Then swipe, drag or scroll down to glide on over the tiles, and tap to send a ripple through the light. The up and down arrow keys swim too."></canvas>
 <button id="sound" class="glass" type="button" aria-pressed="true" aria-label="Sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.500 9.500z"/><path class="yes" d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11"/><path class="no" d="m16 9.500 5 5m0-5-5 5"/></svg></button>
+<button id="notes" class="glass" type="button" aria-pressed="true" aria-label="Musical notes"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="9.300" cy="17.300" rx="2.900" ry="2.400" transform="rotate(-18 9.300 17.300)"/><path d="M12.100 16.600V4.500c.4 3.300 5.200 3.900 5.200 8 0 1-.3 1.900-.8 2.700"/><path class="no" d="m4.500 5 15 15"/></svg></button>
 <a id="word" href="../" draggable="false" aria-label="pool, a link to endless nothing"><span>pool</span></a>
 <div id="high" class="tray"><div id="sun" class="glass bar" role="slider" tabindex="0" aria-orientation="vertical" aria-label="How strong the sunlight is" aria-valuemin="0" aria-valuemax="10" aria-valuenow="5"><svg class="quick" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.200"/><path d="M12 2.800v2M12 19.200v2M2.800 12h2M19.200 12h2M5.500 5.500l1.400 1.400M17.100 17.100l1.400 1.400M5.500 18.500l1.400-1.400M17.100 6.900l1.400-1.400"/></svg><i></i><svg class="slow" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.200 18.500a4.200 4.200 0 0 1-.5-8.370 5.600 5.600 0 0 1 10.800-.6 4.500 4.500 0 0 1-.3 8.970z"/></svg></div></div>
 <div id="low" class="tray"><div id="speed" class="glass bar" role="slider" tabindex="0" aria-orientation="vertical" aria-label="How fast it glides" aria-valuemin="0" aria-valuemax="10" aria-valuenow="5"><svg class="quick" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9.500h10.500a2.800 2.800 0 1 0-2.700-3.500M3 13.500h15a2.700 2.700 0 1 1-2.600 3.400M3 17.500h7.500"/></svg><i></i><svg class="slow" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.500"/><circle cx="12" cy="12" r="3.700"/><path d="m6 6 3.400 3.400M18 6l-3.400 3.400M6 18l3.400-3.400M18 18l-3.400-3.400"/></svg></div></div>
@@ -99,7 +103,7 @@ void main(){vec2 a=dFdx(was),b=dFdy(was);o=vec4(min(1.,abs(a.x*b.y-a.y*b.x)*N*N*
 <script id="view" type="x-shader/x">
 out vec4 o;
 uniform sampler2D Net,Wave,Mist;
-uniform vec2 R;uniform vec3 Lens;uniform float Px,F,Q,Ql,X,Blur,Go,Fast;   // Ql: how far along the light is, see frame()
+uniform vec2 R;uniform vec3 Lens[2];uniform float Px,F,Q,Ql,X,Blur,Go,Fast;   // Ql: how far along the light is, see frame()
 uniform vec4 Tilt;               // sine and cosine of how far down it looks, and of the roll
 uniform vec4 Rip[RINGS];         // where a touch sent a ring, in points from the middle; its age; its strength
 uniform vec4 Drop[RINGS];        // the same on the surface, seen from above: in metres
@@ -156,7 +160,7 @@ vec3 over(vec3 d,vec2 at,float pix){
 vec3 deep(float y){return mix(vec3(.010,.19,.42),vec3(.09,.50,.70),smoothstep(-.30,.24,y));}
 void main(){
   vec2 s=vec2(gl_FragCoord.x*Px-R.x*.5,gl_FragCoord.y*Px-R.y*.5);           // points from the middle, y up
-  vec2 b=s-Lens.xy;float inb=length(b)/Lens.z;if(inb<1.)s=Lens.xy+b*(1.-.55*smoothstep(.45,1.,inb))*.86;
+  for(int i=0;i<2;i++){vec2 b=s-Lens[i].xy;float inb=length(b)/max(Lens[i].z,.01);if(inb<1.){s=Lens[i].xy+b*(1.-.55*smoothstep(.45,1.,inb))*.86;break;}}
   float glow=0.;
   for(int i=0;i<RINGS;i++){                                                // soft rings on their way out
     float w=Rip[i].w;if(w<=0.)continue;vec2 d=s-Rip[i].xy;float l=length(d)+1e-3,r=Rip[i].z*150.,wide=26.+Rip[i].z*34.,e=(l-r)/wide,a=w*exp(-e*e);
@@ -305,7 +309,7 @@ function bleed(){
   hold();
 }
 function hold(){if(iphone&&Math.abs(scrollY-over)>.5)scrollTo(0,over)}
-let lens=[0,0,0],w=0,h=0,full=[1,1];
+let lens=[0,0,0,0,0,0],w=0,h=0,full=[1,1];
 // `fit` is the share of the resolution in use. It only drops when the GPU itself is measured to be too slow
 let fit=1,capped=false,sum=0,count=-20,calmFor=0;
 function size(){
@@ -313,7 +317,7 @@ function size(){
   if(!b.width||!b.height)return;
   w=b.width;h=b.height;
   full=[Math.round(w*d),Math.round(h*d)];
-  const s=$('sound'),t=s.getBoundingClientRect();lens=[t.left+t.width/2-b.left,t.top+t.height/2-b.top,s.offsetWidth/2];
+  lens=['sound','notes'].flatMap(n=>{const s=$(n),t=s.getBoundingClientRect();return [t.left+t.width/2-b.left-w/2,h/2-(t.top+t.height/2-b.top),s.offsetWidth/2]});
 }
 function useScale(k){
   const a=Math.max(1,Math.round(full[0]*k)),b=Math.max(1,Math.round(full[1]*k));
@@ -672,8 +676,19 @@ function tone(f,a,rise,len,side,to=1,wetness=1){
   if(!live()||!pool)return;const t=ac.currentTime+.01,o=ac.createOscillator(),e=ac.createGain(),p=ac.createStereoPanner?ac.createStereoPanner():ac.createGain(),z=ac.createGain();if(p.pan)p.pan.value=clamp(side,-.7,.7);
   o.frequency.setValueAtTime(f,t);if(to!==1)o.frequency.exponentialRampToValueAtTime(f*to,t+len*.6);
   e.gain.setValueAtTime(0,t);e.gain.linearRampToValueAtTime(a,t+rise);e.gain.setTargetAtTime(0,t+rise,len/4);z.gain.value=wetness;
-  o.connect(e);e.connect(p);p.connect(out);p.connect(z);z.connect(wet);o.start(t);o.stop(t+rise+len*1.6);
+  o.connect(e);e.connect(p);p.connect(out);p.connect(z);z.connect(wet);o.start(t);o.stop(t+rise+len*1.6);return e;
 }
+// the note button: takes the slow notes out and leaves the water, the bubbles and the taps
+let tune=true,ringing=[];
+function note(){
+  let i;do i=Math.floor(Math.random()*SCALE.length);while(i===lastNote_);lastNote_=i;const s=rnd(-.5,.5);
+  ringing=[tone(SCALE[i]*.375,.046,.5,3.2,s,1,1.5),tone(SCALE[i]*.751,.012,.35,1.6,s,1,1.7)];
+}
+$('notes').onclick=()=>{
+  tune=!tune;$('notes').setAttribute('aria-pressed',tune);
+  if(tune){nextNote=rnd(3.2,6.5);if(!dry())note()}
+  else for(const e of ringing)if(e){const t=e.context.currentTime;e.gain.cancelScheduledValues(t);e.gain.setTargetAtTime(0,t,.2)}   // the one still ringing fades
+};
 const bloop=(side,a)=>{tone(rnd(120,140),.10*a,.026,.34,side,1.55,1.2);tone(rnd(235,265),.030*a,.03,.20,side,1.6,1.4)};   // a fingertip through the water
 // going in: a low, round push of water, a thump under it, and bubbles that follow
 function splash(){
@@ -691,7 +706,7 @@ function listen(dt){
   pool.rg.gain.setTargetAtTime(.50*go*go*(.85+.15*b),t,.35);pool.rf.frequency.setTargetAtTime(180+80*go,t,.6);pool.rl.frequency.setTargetAtTime(270+130*go,t,.6);
   if(pool.pan.pan)pool.pan.pan.setTargetAtTime(clamp((x-HOME)*.3,-.35,.35),t,.4);
   if((nextPop-=dt*(.35+2.6*wake_*near+.5*near))<0){nextPop=rnd(.25,1.5);const f=rnd(165,330);tone(f,rnd(.012,.024),.024,rnd(.08,.16),rnd(-.6,.6),rnd(1.2,1.45),1.4);if(Math.random()<.35)setTimeout(()=>tone(f*1.18,.013,.024,.11,rnd(-.6,.6),1.4,1.5),rnd(60,150))}
-  if((nextNote-=dt*(.55+.6*near))<0){nextNote=rnd(3.2,6.5);let i;do i=Math.floor(Math.random()*SCALE.length);while(i===lastNote_);lastNote_=i;const s=rnd(-.5,.5);tone(SCALE[i]*.375,.046,.5,3.2,s,1,1.5);tone(SCALE[i]*.751,.012,.35,1.6,s,1,1.7)}
+  if((nextNote-=dt*(.55+.6*near))<0){nextNote=rnd(3.2,6.5);if(tune)note()}
 }
 
 /* ---------- one frame ---------- */
@@ -735,7 +750,7 @@ function draw(){
   [tex.net,tex.wave,tex.mist].forEach((t,i)=>{gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,t);if(i<2)gl.generateMipmap(gl.TEXTURE_2D)});
   const wide=w/h,half=mixn(.92,.66,smooth(.6,1.5,wide)),roll=sway*(.020*Math.sin(breath*.5)+.010*Math.sin(breath*.31))+(x-HOME)*.02,X=x+sway*.05*Math.sin(breath*.5+.6);F=h/2/half;
   ({p,u:v}=prog.view);gl.useProgram(p);gl.viewport(0,0,cv.width,cv.height);
-  gl.uniform1i(v.Net,0);gl.uniform1i(v.Wave,1);gl.uniform1i(v.Mist,2);gl.uniform2f(v.R,w,h);gl.uniform1f(v.Px,w/cv.width);gl.uniform3f(v.Lens,lens[0]-w/2,h/2-lens[1],lens[2]);
+  gl.uniform1i(v.Net,0);gl.uniform1i(v.Wave,1);gl.uniform1i(v.Mist,2);gl.uniform2f(v.R,w,h);gl.uniform1f(v.Px,w/cv.width);gl.uniform3fv(v['Lens[0]'],lens);
   gl.uniform1f(v.Sun,sunny);gl.uniform1f(v.F,F);gl.uniform1f(v.Q,q);gl.uniform1f(v.X,X);gl.uniform1f(v.Ql,light);gl.uniform1f(v.Fast,pale);
   gl.uniform1f(v.Blur,Math.min(1.4,Math.abs(u)*SMEAR));gl.uniform1f(v.Go,near);
   gl.uniform4f(v.Eye,Math.max(.06,eye),Math.max(.05,-eye),line<-.99?-1e4:line>1.9?1e4:line*h*.5,foam);gl.uniform1f(v.Veil,veil);gl.uniform1f(v.T,time%500);
