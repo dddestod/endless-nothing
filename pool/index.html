@@ -40,25 +40,27 @@ html.bleed,.bleed body{height:auto;overflow:visible}
 #word.on{animation:word 7.25s ease-in-out both}
 #word.lit{animation-play-state:paused;opacity:1!important}
 @keyframes word{0%{opacity:0;visibility:visible}49%,62.8%{opacity:.67}100%{opacity:0;visibility:hidden}}
-/* how fast it glides: a slider that waits off the right edge, above the sound button, see byBar(). The tray clips it, so it never widens the page */
-#tray{--in:var(--right,calc(14px + env(safe-area-inset-right,0px)));--up:var(--bottom,calc(14px + env(safe-area-inset-bottom,0px)));--tall:min(272px,calc(100svh - 2*var(--up) - 72px));position:fixed;right:0;bottom:calc(var(--up) + 48px);width:calc(var(--in) + 64px);height:calc(var(--tall) + 24px);overflow:hidden;pointer-events:none}
-#speed{position:absolute;right:var(--in);left:auto;bottom:12px;height:var(--tall);border-radius:24px;pointer-events:auto;touch-action:none;cursor:ns-resize;display:block;-webkit-backdrop-filter:blur(5px) contrast(.7) brightness(.88) saturate(1.6);backdrop-filter:blur(5px) contrast(.7) brightness(.88) saturate(1.6);transform:none;transition:transform .5s cubic-bezier(.25,1.25,.4,1),visibility 0s}
-#tray:not(.open) #speed{transform:translateX(calc(100% + var(--in) + 14px));visibility:hidden;transition:transform .35s cubic-bezier(.3,.6,.4,1),visibility 0s .35s}
-#tray #speed.drag{visibility:visible;transition:none}
-#speed svg{position:absolute;left:12px;width:24px;height:24px;stroke-width:1.8;pointer-events:none}
-#speed .quick{top:12px}#speed .slow{bottom:12px}
-#speed::before{content:'';position:absolute;left:23px;width:2px;top:46px;bottom:46px;border-radius:1px;background:rgba(226,246,255,.3)}
-#speed::after{content:'';position:absolute;left:18px;width:12px;height:2px;top:calc(50% - 1px);border-radius:1px;background:rgba(226,246,255,.55)}   /* the middle, where it starts */
-#speed i{position:absolute;z-index:1;left:8px;width:32px;height:32px;bottom:calc(44px + (100% - 120px)*var(--v,.5));border-radius:50%;background:rgba(240,251,255,.72);box-shadow:0 1px 5px rgba(0,0,0,.2),inset 0 1px 1px rgba(255,255,255,.7),inset 0 -2px 4px rgba(20,80,120,.18);pointer-events:none}
+/* two sliders that wait off the right edge, see byBar(): how fast it glides, above the sound button, and how strong the sun is, at the top. A tray clips each, so it never widens the page */
+div.tray{--in:var(--right,calc(14px + env(safe-area-inset-right,0px)));--up:var(--bottom,calc(14px + env(safe-area-inset-bottom,0px)));--tall:min(272px,calc(100svh - 2*var(--up) - 72px));position:fixed;right:0;bottom:calc(var(--up) + 48px);width:calc(var(--in) + 64px);height:calc(var(--tall) + 24px);overflow:hidden;pointer-events:none}
+#high{bottom:auto;top:calc(env(safe-area-inset-top,0px) + var(--top,2px))}
+.glass.bar{position:absolute;right:var(--in);left:auto;bottom:12px;height:var(--tall);border-radius:24px;pointer-events:auto;touch-action:none;cursor:ns-resize;display:block;-webkit-backdrop-filter:blur(5px) contrast(.7) brightness(.88) saturate(1.6);backdrop-filter:blur(5px) contrast(.7) brightness(.88) saturate(1.6);transform:none;transition:transform .5s cubic-bezier(.25,1.25,.4,1),visibility 0s}
+div.tray:not(.open) .glass.bar{transform:translateX(calc(100% + var(--in) + 14px));visibility:hidden;transition:transform .35s cubic-bezier(.3,.6,.4,1),visibility 0s .35s}
+div.tray .glass.bar.drag{visibility:visible;transition:none}
+.glass.bar svg{position:absolute;left:12px;width:24px;height:24px;stroke-width:1.8;pointer-events:none}
+.glass.bar .quick{top:12px}.glass.bar .slow{bottom:12px}
+.glass.bar::before{content:'';position:absolute;left:23px;width:2px;top:46px;bottom:46px;border-radius:1px;background:rgba(226,246,255,.3)}
+.glass.bar::after{content:'';position:absolute;left:18px;width:12px;height:2px;top:calc(50% - 1px);border-radius:1px;background:rgba(226,246,255,.55)}   /* the middle, where it starts */
+.glass.bar i{position:absolute;z-index:1;left:8px;width:32px;height:32px;bottom:calc(44px + (100% - 120px)*var(--v,.5));border-radius:50%;background:rgba(240,251,255,.72);box-shadow:0 1px 5px rgba(0,0,0,.2),inset 0 1px 1px rgba(255,255,255,.7),inset 0 -2px 4px rgba(20,80,120,.18);pointer-events:none}
 #fail{position:fixed;inset:0;display:grid;place-items:center;padding:32px;text-align:center}
 #fail[hidden]{display:none}
-@media (prefers-reduced-motion:reduce){.glass,#speed,#tray:not(.open) #speed{transition:none}.glass:active{transform:none}}
+@media (prefers-reduced-motion:reduce){.glass,.glass.bar,div.tray:not(.open) .glass.bar{transition:none}.glass:active{transform:none}}
 </style></head><body>
 <h1 class="hide">Endless pool</h1>
 <canvas id="c" tabindex="0" role="img" aria-label="A sunlit pool, seen from above. Tap, or press space, to dive in. Then swipe, drag or scroll down to glide on over the tiles, and tap to send a ripple through the light. The up and down arrow keys swim too."></canvas>
 <button id="sound" class="glass" type="button" aria-pressed="true" aria-label="Sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.500 9.500z"/><path class="yes" d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11"/><path class="no" d="m16 9.500 5 5m0-5-5 5"/></svg></button>
 <a id="word" href="../" draggable="false" aria-label="pool, a link to endless nothing"><span>pool</span></a>
-<div id="tray"><div id="speed" class="glass" role="slider" tabindex="0" aria-orientation="vertical" aria-label="How fast it glides" aria-valuemin="0" aria-valuemax="10" aria-valuenow="5"><svg class="quick" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9.500h10.500a2.800 2.800 0 1 0-2.700-3.500M3 13.500h15a2.700 2.700 0 1 1-2.600 3.400M3 17.500h7.500"/></svg><i></i><svg class="slow" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.500"/><circle cx="12" cy="12" r="3.700"/><path d="m6 6 3.400 3.400M18 6l-3.400 3.400M6 18l3.400-3.400M18 18l-3.400-3.400"/></svg></div></div>
+<div id="high" class="tray"><div id="sun" class="glass bar" role="slider" tabindex="0" aria-orientation="vertical" aria-label="How strong the sunlight is" aria-valuemin="0" aria-valuemax="10" aria-valuenow="5"><svg class="quick" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.200"/><path d="M12 2.800v2M12 19.200v2M2.800 12h2M19.200 12h2M5.500 5.500l1.400 1.400M17.100 17.100l1.400 1.400M5.500 18.500l1.400-1.400M17.100 6.900l1.400-1.400"/></svg><i></i><svg class="slow" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.200 18.500a4.200 4.200 0 0 1-.5-8.370 5.600 5.600 0 0 1 10.800-.6 4.500 4.500 0 0 1-.3 8.970z"/></svg></div></div>
+<div id="low" class="tray"><div id="speed" class="glass bar" role="slider" tabindex="0" aria-orientation="vertical" aria-label="How fast it glides" aria-valuemin="0" aria-valuemax="10" aria-valuenow="5"><svg class="quick" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9.500h10.500a2.800 2.800 0 1 0-2.700-3.500M3 13.500h15a2.700 2.700 0 1 1-2.600 3.400M3 17.500h7.500"/></svg><i></i><svg class="slow" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.500"/><circle cx="12" cy="12" r="3.700"/><path d="m6 6 3.400 3.400M18 6l-3.400 3.400M6 18l3.400-3.400M18 18l-3.400-3.400"/></svg></div></div>
 <p id="fail" hidden>This needs WebGL 2, which is turned off or missing in this browser.</p>
 
 <script id="common" type="x-shader/x">
@@ -102,6 +104,7 @@ uniform vec4 Tilt;               // sine and cosine of how far down it looks, an
 uniform vec4 Rip[RINGS];         // where a touch sent a ring, in points from the middle; its age; its strength
 uniform vec4 Drop[RINGS];        // the same on the surface, seen from above: in metres
 uniform vec4 Eye;                // how high it is over the water; how deep under it; up to where on the screen it is under water; what is left of the splash
+uniform float Sun;               // how strong the sun is: 0 is overcast, 1 the usual, 2 the most
 uniform float Veil,T;            // with reduced motion there is only a veil
 const float TILE=1./.15,SIDE=4.;             // the square the light repeats on
 // how much of a stretch as wide as f is covered by lines w wide that come once every 1
@@ -126,7 +129,8 @@ vec3 floor_(vec2 p,float far,vec2 ft){
   c*=1.-grout*.30*(1.-max(line,bar)*1.6);
   float lod=clamp(log2(max(ft.x,ft.y*.5)*NET/SIDE),1.25,6.)+Go*1.3,k=light(p+g*.25+vec2(0.,Ql-Q),lod);k*=1.22/(1.+.24*k);k=mix(k,.92,Fast);
   float slow=.72+.56*m.g;
-  return c*(vec3(.42,.52,.58)+vec3(.66,.56,.44)*k*slow);
+  k=mix(k,k*(.72+.30*k),.5*max(0.,Sun-1.)*max(0.,1.-Fast*2.5));                                  // a strong one draws the net more sharply
+  return c*(vec3(.42,.52,.58)*(1.+.22*max(0.,1.-Sun))+vec3(.66,.56,.44)*k*slow*(Sun<1.?Sun:1.+.42*(Sun-1.)*(1.-.45*Fast)));
 }
 // the pool from above: waves lean the light to and from the tiles, and the sky lies on top of it
 vec3 over(vec3 d,vec2 at,float pix){
@@ -142,7 +146,7 @@ vec3 over(vec3 d,vec2 at,float pix){
   vec3 nn=normalize(vec3(-g.x*1.5-fine.x,1.,-g.y*1.5-fine.y)),m=reflect(d,nn);m.y=abs(m.y);float cl=textureLod(Mist,m.xz/(m.y+.25)*.16+T*.002,1.).r;
   vec3 sky=mix(vec3(.62,.88,.97),vec3(.26,.62,.90),smoothstep(.2,1.,m.y))+vec3(.55,.42,.32)*smoothstep(.45,.85,cl);
   float fr=.02+.98*pow(clamp(1.+dot(d,nn),0.,1.),4.);c=mix(c,sky,min(.85,fr*2.1+.05));
-  float sun=max(0.,dot(m,normalize(vec3(.20,.80,.52))));c+=vec3(1.,.96,.86)*(.85*pow(sun,420.)+.12*pow(sun,34.))*smoothstep(.12,.85,Eye.x);
+  float sun=max(0.,dot(m,normalize(vec3(.20,.80,.52))));c+=vec3(1.,.96,.86)*(.85*pow(sun,mix(420.,480.,max(0.,Sun-1.)))+.12*pow(sun,34.))*(Sun<1.?Sun:1.+.22*(Sun-1.))*smoothstep(.12,.85,Eye.x);
   // the ropes, lying on it
   float x=mod(S.x+at.x+1.25,2.5)-1.25,k=smoothstep(.062+f,.062-f,abs(x));
   if(k>0.){float z=S.y+at.y,fz=f/-d.y,part=lines(z*.25,.5,fz*.25+.02),disc=lines(z*10.,.42,fz*10.),b=x/.062;
@@ -193,13 +197,14 @@ void main(){
   // shafts of light standing in the water
   float ray=0.,end=min(t,9.);
   for(int i=0;i<7;i++){float T=end*(float(i)+.5)/7.;vec3 p=d*T;vec2 u=(p.xz+at)+vec2(.42,-.30)*(U-p.y)+vec2(0.,Ql-Q);ray+=(textureLod(Net,u/SIDE*.8,4.1).r/.16-.80)*exp(-T*.13);}
-  c+=vec3(.30,.46,.44)*(1.-exp(-max(0.,ray)*.11*end*.2))*(1.-.35*Go);
+  c+=vec3(.30,.46,.44)*(1.-exp(-max(0.,ray)*.11*end*.2))*(1.-.35*Go)*Sun;
   if(Eye.w>0.){                                                            // a cloud of small bubbles that thins out as it rises
     vec2 a=raw/R.y;float n=textureLod(Mist,a*vec2(.9,.55)+vec2(0.,-T*.16),1.).r*.62+textureLod(Mist,a*vec2(2.3,1.5)+vec2(.3,-T*.30),0.).g*.38;
     float up=a.y*.35,k=smoothstep(1.16-Eye.w*.95,1.52-Eye.w*.95,n+up+.12);k*=.72+.56*textureLod(Mist,a*vec2(5.1,3.6)+vec2(.1,-T*.42),0.).g;c=mix(c,vec3(.46,.84,.94)+.10*k,min(.8,k*.66)*min(1.,Eye.w*2.2));
   }
   }
   c+=vec3(.55,.70,.72)*exp(-dry*dry/70.)*.55;                              // the bright rim where water meets air
+  c*=Sun<1.?mix(vec3(.66,.72,.78),vec3(1.),Sun):mix(vec3(1.),vec3(1.10,1.075,1.02),Sun-1.);
   c=mix(c,vec3(.22,.68,.85),Veil);
   c+=vec3(.35,.45,.42)*glow*.13;
   c*=1.-.16*dot(s/R.y,s/R.y)*1.6;
@@ -340,6 +345,7 @@ const HOME=1.25;                                               // the middle of 
 let q=30,x=HOME,xTo=HOME,u=0,base=0,rest=0,glide=0,held=false,owed=0,wheel=0,time=0,touched=false,idle=0;   // q: how far along; u: how fast, ahead is positive
 let light=0;                                                  // how far along the light is. In a glide it travels with the swimmer
 // how deep it swims. Fingers spread bring it up to the surface, fingers together take it down, and it stays where it is left
+let sun=1,sunny=1,pale=0;                                            // the same for the sun: 0 is overcast, 2 the most
 let speed=1,pace=1;                                           // what the slider asks for, times the usual, and how fast it is by now
 let depth=UP,pinch=null,diving_=0;const over_=()=>DOWN+UP+Math.min(0,eye);        // over_: how high over the floor
 const top_=()=>TOP*pace*clamp(over_()/DOWN,.5,1);                  // nearer to the floor it swims more slowly, so the tiles pass no faster
@@ -385,71 +391,83 @@ function plunge(dt){
   foam=Math.max(0,foam-dt*.62);
 }
 let touches=[],before=0,beforeT=-1e9;
-/* ---------- the slider ---------- */
-/* How fast it glides. Nothing on the page points to it: letting a finger or the mouse rest at the right edge, about where it waits, for
-   half a second brings it out, and so does swiping in from there; swiping it back to the right puts it away. Up is faster */
-const bar=$('speed'),tray=$('tray'),barOpen=()=>tray.classList.contains('open'),away=()=>tray.clientWidth-bar.offsetLeft+14;   // how far off it waits
-function slide(v,quiet){
-  v=Math.max(0,Math.min(1,v));if(Math.abs(v-.5)<.035){if(speed!==1&&!quiet)buzz();v=.5}   // it catches a little in the middle
-  speed=RANGE**(2*v-1);bar.style.setProperty('--v',v);bar.setAttribute('aria-valuenow',Math.round(v*10));
+/* ---------- the sliders ---------- */
+/* How fast it glides, and at the top how strong the sun is. Nothing on the page points to them: letting a finger or the mouse rest at the
+   right edge, about where one waits, for half a second brings it out, and so does swiping in from there; swiping it back to the right puts
+   it away. Up is more. A slider is its bar and tray, and what it reads and sets, from 0 to 1 */
+let hauled=null;                                              // the finger moving a slider in or out
+let grab=null;                                                // the finger on a slider, and how far from the knob's middle it took hold
+function slider(id,ready,read,write){
+  const bar=$(id),tray=bar.parentNode,b={bar,tray,ready,knob:read,open:()=>tray.classList.contains('open'),away:()=>tray.clientWidth-bar.offsetLeft+14,   // how far off it waits
+    slide(v,quiet){
+      v=clamp(v,0,1);if(Math.abs(v-.5)<.035){if(read()!==.5&&!quiet)buzz();v=.5}   // it catches a little in the middle
+      write(v);bar.style.setProperty('--v',v);bar.setAttribute('aria-valuenow',Math.round(v*10));
+    },
+    show(on){
+      if(on!==b.open())buzz();tray.classList.toggle('open',on);if(!on)return bar.blur();
+      const r=tray.getBoundingClientRect();for(const o of bars)if(o!==b&&o.open()){const t=o.tray.getBoundingClientRect();if(t.top<r.bottom-26&&t.bottom>r.top+26)o.show(false)}   // no room for both
+    }};
+  const along=e=>{const r=bar.getBoundingClientRect();return (r.bottom-60-e.clientY)/Math.max(1,r.height-120)};
+  b.slide(.5,true);
+  bar.addEventListener('pointerdown',e=>{
+    if(grab||hauled||!b.open()||(e.pointerType==='mouse'&&e.button))return;
+    const len=bar.offsetHeight-120,off=(along(e)-read())*len;
+    grab={id:e.pointerId,b,x:e.clientX,y:e.clientY,on:false,off:Math.abs(off)<26?off/len:0};
+    try{bar.setPointerCapture(e.pointerId)}catch{}
+  });
+  bar.addEventListener('pointermove',e=>{
+    if(hauled&&e.pointerId===hauled.id)return moveBar(e);
+    if(!grab||grab.b!==b||e.pointerId!==grab.id)return;
+    if(!grab.on){                                             // up or down sets it, sideways puts it away
+      const dx=Math.abs(e.clientX-grab.x),dy=Math.abs(e.clientY-grab.y);if(Math.max(dx,dy)<5)return;
+      if(dx>dy){grab=null;return pullBar(b,e)}
+      grab.on=true;
+    }
+    b.slide(along(e)-grab.off);
+  });
+  for(const n of ['pointerup','pointercancel','lostpointercapture'])bar.addEventListener(n,e=>{
+    if(hauled&&e.pointerId===hauled.id)return dropBar(n);
+    if(!grab||grab.b!==b||e.pointerId!==grab.id)return;
+    if(!grab.on&&n==='pointerup')b.slide(along(e)-grab.off);   // a tap jumps there
+    grab=null;
+  });
+  for(const n of ['touchstart','touchmove'])bar.addEventListener(n,e=>{if(e.cancelable)e.preventDefault()},{passive:false});
+  bar.addEventListener('keydown',e=>{
+    if(e.key==='Escape')return b.show(false);
+    const k=read(),v={ArrowUp:k+.1,ArrowRight:k+.1,ArrowDown:k-.1,ArrowLeft:k-.1,PageUp:k+.3,PageDown:k-.3,Home:0,End:1}[e.key];
+    if(v!==undefined){e.preventDefault();b.slide(v)}
+  });
+  return b;
 }
-slide(.5,true);
-const knob=()=>.5+Math.log(speed)/Math.log(RANGE)/2;
-function showBar(on){if(on!==barOpen())buzz();tray.classList.toggle('open',on);if(!on)bar.blur()}
-let hauled=null;                                              // the finger moving the slider in or out
-function pullBar(e){hauled={id:e.pointerId,x0:e.clientX,from:barOpen()?0:away(),x:0,last:e.clientX,t:performance.now(),v:0};bar.classList.add('drag');moveBar(e)}
+const bars=[],swift=slider('speed',()=>!dry(),()=>.5+Math.log(speed)/Math.log(RANGE)/2,v=>speed=RANGE**(2*v-1)),
+  bright=slider('sun',()=>asleep()||!dry(),()=>sun/2,v=>sun=2*v);bars.push(swift,bright);
+function pullBar(b,e){hauled={id:e.pointerId,b,x0:e.clientX,from:b.open()?0:b.away(),x:0,last:e.clientX,t:performance.now(),v:0};b.bar.classList.add('drag');moveBar(e)}
 function moveBar(e){
   const p=hauled,t=performance.now(),x=p.from+e.clientX-p.x0;
   if(t-p.t>4){p.v+=((e.clientX-p.last)/(t-p.t)-p.v)*.6;p.last=e.clientX;p.t=t}
-  p.x=x<0?-14*Math.tanh(-x/60):Math.min(x,away());              // it gives a little past its place
-  bar.style.transform=`translateX(${p.x}px)`;
+  p.x=x<0?-14*Math.tanh(-x/60):Math.min(x,p.b.away());         // it gives a little past its place
+  p.b.bar.style.transform=`translateX(${p.x}px)`;
 }
 function dropBar(kind){
   const p=hauled;hauled=null;if(performance.now()-p.t>90)p.v=0;
   // where a flick is heading counts more than where it was let go
-  const on=kind==='pointerup'?p.x+p.v*160<away()*(p.from?.6:.35):!p.from;
-  bar.classList.remove('drag');bar.style.transform='';showBar(on);
+  const on=kind==='pointerup'?p.x+p.v*160<p.b.away()*(p.from?.6:.35):!p.from;
+  p.b.bar.classList.remove('drag');p.b.bar.style.transform='';p.b.show(on);
 }
-// is this touch, on the water, at the edge where the slider waits?
-function byBar(e){const b=tray.getBoundingClientRect();return !dry()&&!barOpen()&&!hauled&&innerWidth-e.clientX<64&&e.clientY>b.top-40&&e.clientY<b.bottom+20}
-let grab=null;                                                // the finger on the slider, and how far from the knob's middle it took hold
-const along=e=>{const b=bar.getBoundingClientRect();return (b.bottom-60-e.clientY)/Math.max(1,b.height-120)};
-bar.addEventListener('pointerdown',e=>{
-  if(grab||hauled||!barOpen()||(e.pointerType==='mouse'&&e.button))return;
-  const len=bar.offsetHeight-120,off=(along(e)-knob())*len;
-  grab={id:e.pointerId,x:e.clientX,y:e.clientY,on:false,off:Math.abs(off)<26?off/len:0};
-  try{bar.setPointerCapture(e.pointerId)}catch{}
-});
-bar.addEventListener('pointermove',e=>{
-  if(hauled&&e.pointerId===hauled.id)return moveBar(e);
-  if(!grab||e.pointerId!==grab.id)return;
-  if(!grab.on){                                               // up or down sets the speed, sideways puts it away
-    const dx=Math.abs(e.clientX-grab.x),dy=Math.abs(e.clientY-grab.y);if(Math.max(dx,dy)<5)return;
-    if(dx>dy){grab=null;return pullBar(e)}
-    grab.on=true;
-  }
-  slide(along(e)-grab.off);
-});
-for(const n of ['pointerup','pointercancel','lostpointercapture'])bar.addEventListener(n,e=>{
-  if(hauled&&e.pointerId===hauled.id)return dropBar(n);
-  if(!grab||e.pointerId!==grab.id)return;
-  if(!grab.on&&n==='pointerup')slide(along(e)-grab.off);       // a tap jumps there
-  grab=null;
-});
-for(const n of ['touchstart','touchmove'])bar.addEventListener(n,e=>{if(e.cancelable)e.preventDefault()},{passive:false});
-bar.addEventListener('keydown',e=>{
-  if(e.key==='Escape')return showBar(false);
-  const k=knob(),v={ArrowUp:k+.1,ArrowRight:k+.1,ArrowDown:k-.1,ArrowLeft:k-.1,PageUp:k+.3,PageDown:k-.3,Home:0,End:1}[e.key];
-  if(v!==undefined){e.preventDefault();slide(v)}
-});
+// the slider that waits at the edge where this touch is, if there is one
+function byBar(e){
+  if(hauled||innerWidth-e.clientX>=64)return null;let at=null,near=1e9;
+  for(const b of bars){const r=b.tray.getBoundingClientRect(),d=Math.abs(e.clientY-(r.top+r.bottom)/2);if(e.clientY>r.top-40&&e.clientY<r.bottom+20&&d<near){near=d;at=b}}
+  return at&&at.ready()&&!at.open()?at:null;
+}
 cv.addEventListener('pointerdown',e=>{
   if(e.button||touches.length>=8||touches.some(f=>f.id===e.pointerId))return;
   try{cv.setPointerCapture(e.pointerId)}catch{}
   const p=at(e),t=performance.now();
-  if(dry()){if(asleep()){wet_={id:e.pointerId,x:p.x,y:p.y,x0:p.x,y0:p.y,t,still:true}}return}
+  if(dry()){if(asleep()){wet_={id:e.pointerId,x:p.x,y:p.y,x0:p.x,y0:p.y,t,still:true,edge:byBar(e)}}return}
   if(!touches.length){before=u;beforeT=t;owed=0;change(0)}
-  touches.push({id:e.pointerId,x:p.x,y:p.y,x0:p.x,y0:p.y,t,still:true,way:0,trail:[[t,0]],next:time+1.1,edge:!touches.length&&byBar(e)});
-  if(touches.length>1)for(const o of touches)o.edge=false;
+  touches.push({id:e.pointerId,x:p.x,y:p.y,x0:p.x,y0:p.y,t,still:true,way:0,trail:[[t,0]],next:time+1.1,edge:touches.length?null:byBar(e)});
+  if(touches.length>1)for(const o of touches)o.edge=null;
   held=true;touched=true;if(touches.length===2){diving_=0;clearTimeout(padT);pinch={from:depth,size:apart()}}
 });
 let wet_=null;                                                // the finger on the surface, before the dive
@@ -458,13 +476,14 @@ function change(v){rest=u-v;base=v}
 cv.addEventListener('pointermove',e=>{
   if(hauled&&e.pointerId===hauled.id)return moveBar(e);
   if(wet_&&wet_.id===e.pointerId&&asleep()){                  // drawing on the water leaves rings behind
-    const p=at(e);if(Math.hypot(p.x-wet_.x0,p.y-wet_.y0)>12)wet_.still=false;if(Math.hypot(p.x-wet_.x,p.y-wet_.y)>54){wet_.x=p.x;wet_.y=p.y;drop_(p.x,p.y,.5)}return;
+    const p=at(e);if(wet_.edge){const dx=wet_.x0-p.x,dy=Math.abs(p.y-wet_.y0);if(dx>10&&dx>dy*1.2){const b=wet_.edge;wet_=null;return pullBar(b,e)}if(dy>12||dx<-8)wet_.edge=null}
+    if(Math.hypot(p.x-wet_.x0,p.y-wet_.y0)>12)wet_.still=false;if(Math.hypot(p.x-wet_.x,p.y-wet_.y)>54){wet_.x=p.x;wet_.y=p.y;drop_(p.x,p.y,.5)}return;
   }
   const f=touches.find(f=>f.id===e.pointerId);if(!f)return;
   if(f.edge){                                                 // sideways from the edge pulls out the hidden slider, anything else is a swipe
     const p=at(e),dx=f.x0-p.x,dy=Math.abs(p.y-f.y0);
-    if(dx>10&&dx>dy*1.2){letBe(f.id);return pullBar(e)}
-    if(dy>12||dx<-8)f.edge=false;
+    if(dx>10&&dx>dy*1.2){const b=f.edge;letBe(f.id);return pullBar(b,e)}
+    if(dy>12||dx<-8)f.edge=null;
   }
   const p=at(e),t=performance.now(),n=touches.length,mid=n>1?touches.reduce((a,o)=>a+o.y,0)/n:f.y,to=n>1?mid+(p.y-f.y)/n:p.y,dz=under(mid)-under(to);   // several fingers pull at the point between them
   xTo=clamp(xTo-(p.x-f.x)/F*2.2/n,HOME-1.4,HOME+1.4);
@@ -473,7 +492,7 @@ cv.addEventListener('pointermove',e=>{
   owed+=dz;f.way+=dz;f.trail.push([t,f.way]);while(f.trail.length>2&&t-f.trail[0][0]>90)f.trail.shift();
 });
 // the finger was after the slider, so the glide it interrupted goes on
-function letBe(id){const b=before;lift(id,'cancel');if(!held){glide=b;change(b)}}
+function letBe(id){const b=before;lift(id,'cancel');if(!held&&!dry()){glide=b;change(b)}}
 function lift(id,kind){
   if(wet_&&wet_.id===id){const f=wet_;wet_=null;if(kind==='pointerup'&&f.still)goIn(f.x0,f.y0);return}
   const f=touches.find(f=>f.id===id);if(!f)return;const t=performance.now();
@@ -499,11 +518,12 @@ addEventListener('gesturestart',e=>e.preventDefault(),{passive:false});
 addEventListener('contextmenu',e=>e.preventDefault());
 addEventListener('keydown',e=>{
   if(e.metaKey||e.ctrlKey||e.altKey||(e.target.closest&&e.target.closest('button')&&(e.key===' '||e.key==='Enter')))return;
-  if(e.target===bar)return;
+  if(bars.some(b=>e.target===b.bar))return;
+  // for those who cannot swipe: [ and ] for the speed, - and + for the sun
+  const m={'[':[swift,-.1],']':[swift,.1],'-':[bright,-.1],'+':[bright,.1],'=':[bright,.1]}[e.key];if(m&&m[0].ready()){m[0].show(true);return m[0].slide(m[0].knob()+m[1])}
   if(dry()){if(asleep()&&!e.repeat&&(e.key===' '||e.key==='Enter')){e.preventDefault();goIn()}return}
   // z comes up and a goes down, for as long as they are held; 0 goes back to the middle
   const way={z:1,a:-1}[e.key.toLowerCase()];if(way){if(!e.repeat){padSink(-way*.15);diving_=way}return}
-  if(e.key==='['||e.key===']'){showBar(true);return slide(knob()+(e.key===']'?.1:-.1))}   // for those who cannot swipe
   if(e.key==='0'){depth=UP;return}
   const k={ArrowDown:2,ArrowUp:-2,PageDown:5,PageUp:-5,' ':e.shiftKey?-5:5}[e.key];
   if(k){e.preventDefault();touched=true;if(!held)push(k*(e.repeat?.4:1),u)}
@@ -525,14 +545,14 @@ word.addEventListener('click',e=>{
 addEventListener('pageshow',()=>word.classList.remove('lit','back'));
 /* Hidden things come out where something rests for half a second: a finger that presses there, or stops there at the end of a swipe, or the mouse.
    The word, once it has faded, comes back in its corner, and the slider at its edge. The next swipe sends the word away again */
-const HOLD=500,resting=new Map();let said=false,byMouse={word:false,bar:false};
+const HOLD=500,resting=new Map();let said=false,byMouse={word:false,bar:null};
 word.addEventListener('animationend',()=>{said=true;word.classList.remove('on')});
 function byWord(e){const r=word.getBoundingClientRect();return e.clientX<r.right+60&&e.clientY<r.bottom+40}
 function linger(s){
   clearTimeout(s.wait);s.x=s.clientX;s.y=s.clientY;if(s.done||resting.size>1)return;
   s.wait=setTimeout(()=>{
     if(said&&!s.gone&&!word.classList.contains('back')&&byWord(s)){s.done=s.kept=true;byMouse.word=s.mouse;word.classList.add('back');buzz()}
-    else if(byBar(s)){s.done=true;byMouse.bar=s.mouse;if(!s.mouse)letBe(s.id);showBar(true)}
+    else{const b=byBar(s);if(b){s.done=true;if(s.mouse)byMouse.bar=b;else letBe(s.id);b.show(true)}}
   },HOLD);
 }
 const forget=id=>{const s=resting.get(id);if(s)clearTimeout(s.wait);resting.delete(id)};
@@ -544,7 +564,7 @@ addEventListener('pointermove',e=>{
   let s=resting.get(e.pointerId);const over=!s&&e.pointerType==='mouse'&&!e.buttons;
   if(over){
     if(byMouse.word&&!byWord(e)){byMouse.word=false;word.classList.remove('back')}   // what the mouse brought out goes when it leaves
-    if(byMouse.bar&&!(grab||hauled)){const b=bar.getBoundingClientRect();if(e.clientX<b.left-50||e.clientX>b.right+50||e.clientY<b.top-50||e.clientY>b.bottom+50){byMouse.bar=false;showBar(false)}}
+    if(byMouse.bar&&!(grab||hauled)){const b=byMouse.bar.bar.getBoundingClientRect();if(e.clientX<b.left-50||e.clientX>b.right+50||e.clientY<b.top-50||e.clientY>b.bottom+50){byMouse.bar.show(false);byMouse.bar=null}}
     if(e.target!==cv)return forget('mouse');
     s=resting.get('mouse');if(!s)resting.set('mouse',s={mouse:true,x:-99,y:-99});
   }
@@ -675,8 +695,15 @@ function listen(dt){
 }
 
 /* ---------- one frame ---------- */
+// the colour around the page goes with the light
+let tinted='';const theme=document.querySelector('meta[name=theme-color]');
+function tint(){
+  const k=Math.round(sunny*10)/10,a=k<1?[28,98,148]:[43,166,210],b=k<1?[43,166,210]:[66,190,222],c='#'+a.map((v,i)=>Math.round(v+(b[i]-v)*(k<1?k:k-1)).toString(16).padStart(2,'0')).join('');
+  if(c===tinted)return;tinted=theme.content=c;document.documentElement.style.background=document.body.style.background=c;
+}
 function frame(dt){
   time+=dt;swell(dt);plunge(dt);
+  if(sunny!==sun){sunny+=(sun-sunny)*(1-Math.exp(-dt*4));if(Math.abs(sun-sunny)<.002)sunny=sun;idle=0;tint()}   // as when a cloud moves by
   // a finger moves the pool under it. Beyond an ordinary swipe the water starts to slip, so even a wild one stays smooth
   if(Math.abs(speed-pace)>1e-4){const p=pace;pace+=(speed-pace)*(1-Math.exp(-dt*3.5));glide*=pace/p}   // a glide speeds up or slows down along with the slider
   if(dry()){}                                                 // plunge() has it
@@ -691,11 +718,12 @@ function frame(dt){
   light=(light+CARRY*Math.tanh(u/CARRY)*dt+1200)%1200;
   if(q>1200)q-=1200;if(q<0)q+=1200;                           // everything repeats within that
   if(!held&&!asleep())xTo+=(HOME-xTo)*(1-Math.exp(-dt*.35));x+=(xTo-x)*(1-Math.exp(-dt*(held?9:3)));
+  {const s=Math.max(0,sunny-1),to=(.62+.23*s)*smooth(.8-.4*s,3.2-1.1*s,Math.abs(u));pale+=(to-pale)*(1-Math.exp(-dt*(to>pale?9:1.6)))}   // the net pales with speed, sooner in a strong sun, and takes its time to come back, or it would flash
   near+=(clamp(Math.abs(u)/top_(),0,1)-near)*(1-Math.exp(-dt*2.2));
   // the slow roll and rise of someone breathing. It gets longer, not stronger, in a glide
   breath+=dt*.72;sway=calm?0:1;if(!dry()){const to=LOOK-.13*smooth(UP,SHALLOW,-eye)+(calm?0:.012*Math.sin(breath*.5+1)-.030*near);look+=(to-look)*(1-Math.exp(-dt*(dive<5?1.9:12)))}
   if(!dry())fizz(dt);listen(dt);
-  idle=held||!asleep()&&dive<4||Math.abs(u)>.4||rings.length?0:idle+dt;
+  idle=held||sunny!==sun||!asleep()&&dive<4||Math.abs(u)>.4||rings.length?0:idle+dt;
 }
 const rip=new Float32Array(RINGS*4),flat=new Float32Array(4*64);
 function draw(){
@@ -708,7 +736,8 @@ function draw(){
   const wide=w/h,half=mixn(.92,.66,smooth(.6,1.5,wide)),roll=sway*(.020*Math.sin(breath*.5)+.010*Math.sin(breath*.31))+(x-HOME)*.02,X=x+sway*.05*Math.sin(breath*.5+.6);F=h/2/half;
   ({p,u:v}=prog.view);gl.useProgram(p);gl.viewport(0,0,cv.width,cv.height);
   gl.uniform1i(v.Net,0);gl.uniform1i(v.Wave,1);gl.uniform1i(v.Mist,2);gl.uniform2f(v.R,w,h);gl.uniform1f(v.Px,w/cv.width);gl.uniform3f(v.Lens,lens[0]-w/2,h/2-lens[1],lens[2]);
-  gl.uniform1f(v.F,F);gl.uniform1f(v.Q,q);gl.uniform1f(v.X,X);gl.uniform1f(v.Ql,light);gl.uniform1f(v.Fast,.62*smooth(.8,3.2,Math.abs(u)));gl.uniform1f(v.Blur,Math.min(1.4,Math.abs(u)*SMEAR));gl.uniform1f(v.Go,near);
+  gl.uniform1f(v.Sun,sunny);gl.uniform1f(v.F,F);gl.uniform1f(v.Q,q);gl.uniform1f(v.X,X);gl.uniform1f(v.Ql,light);gl.uniform1f(v.Fast,pale);
+  gl.uniform1f(v.Blur,Math.min(1.4,Math.abs(u)*SMEAR));gl.uniform1f(v.Go,near);
   gl.uniform4f(v.Eye,Math.max(.06,eye),Math.max(.05,-eye),line<-.99?-1e4:line>1.9?1e4:line*h*.5,foam);gl.uniform1f(v.Veil,veil);gl.uniform1f(v.T,time%500);
   rip.fill(0);drops.forEach((d,i)=>rip.set([d.x,d.z,d.t,d.a*smooth(0,.10,d.t)*Math.exp(-d.t*.75)*(1-smooth(2.6,4,d.t))],i*4));gl.uniform4fv(v['Drop[0]'],rip);
   gl.uniform4f(v.Tilt,Math.sin(look),Math.cos(look),Math.sin(roll),Math.cos(roll));
