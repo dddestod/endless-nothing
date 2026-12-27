@@ -598,10 +598,10 @@ function pluck(id,t,g,side){
     return;
   }
   if(plastic){
-    // on bubble wrap, the same note as a little closed tube of air: hollow, shorter and drier, with a crackle of film
+    // on bubble wrap, a crackle of film, and on every second roll the same note as a little closed tube of air: hollow, shorter and drier
     g*=.8;
     const far=ac.createGain();far.gain.value=.4;pan.connect(far);far.connect(wet);
-    if(tune){blip(pan,t,f*1.1,f,.028,g,.46,.006);blip(pan,t,f*3.03,f*3,.02,g*.26,.16,.003)}
+    if(tune&&mod(id,2)===0){blip(pan,t,f*1.1,f,.028,g,.46,.006);blip(pan,t,f*3.03,f*3,.02,g*.26,.16,.003)}
     rub(pan,t,Math.min(3000,f*5),g*.4,.035);tap(pan,t+.004,'bandpass',3300+hash(id)*1500,1.2,g*1.1);
     return;
   }
