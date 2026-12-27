@@ -33,7 +33,8 @@ html.bleed,.bleed body{height:auto;overflow:visible}
 #fail[hidden]{display:none}
 @media (prefers-reduced-motion:reduce){.glass{transition:none}.glass:active{transform:none}}
 /* a word that comes up once after the opening and fades to nothing. It is a link to the other page, which only shows when it is touched */
-#word{position:fixed;left:calc(12px + env(safe-area-inset-left,0px));top:calc(8px + env(safe-area-inset-top,0px));padding:12px 12px 13px;color:rgba(255,252,244,.95);text-decoration:none;font:400 20px/1 ui-rounded,"SF Pro Rounded",system-ui,sans-serif;letter-spacing:.015em;text-shadow:0 0 14px rgba(30,40,12,.42),0 1px 2px rgba(30,40,12,.32);opacity:0;visibility:hidden;cursor:pointer;-webkit-touch-callout:none}
+#word{position:fixed;left:calc(12px + env(safe-area-inset-left,0px));top:calc(8px + env(safe-area-inset-top,0px));padding:12px 12px 13px;color:rgba(255,252,244,.95);text-decoration:none;font:400 20px/1 ui-rounded,"SF Pro Rounded",system-ui,sans-serif;letter-spacing:.015em;text-shadow:0 0 14px rgba(30,40,12,.42),0 1px 2px rgba(30,40,12,.32);opacity:0;visibility:hidden;transition:opacity 1.5s ease-in-out,visibility 0s 1.5s;cursor:pointer;-webkit-touch-callout:none}
+#word.back{opacity:.6;visibility:visible;transition:opacity .9s ease-in-out,visibility 0s}
 .bleed #word{touch-action:none}
 .home #word{left:16px}
 #word span{display:inline-block;padding-bottom:4px;background:linear-gradient(currentColor,currentColor) 0 100%/0 1px no-repeat;transition:background-size .34s cubic-bezier(.3,.7,.3,1)}
@@ -46,10 +47,10 @@ html.bleed,.bleed body{height:auto;overflow:visible}
 #lock{margin-bottom:60px;opacity:0;visibility:hidden}
 #lock path{transform-origin:8.7px 11.5px;transform:translateY(-1.3px) rotate(-24deg);transition:transform .4s cubic-bezier(.3,1.9,.5,1)}
 #lock[aria-pressed=true] path{transform:none}
-/* the feel of swiping: a slider that waits off the left edge, see byBar(). The tray clips it, so it never widens the page */
-#tray{--in:var(--right,calc(14px + env(safe-area-inset-left,0px)));--up:var(--bottom,calc(14px + env(safe-area-inset-bottom,0px)));--tall:min(272px,calc(100svh - 2*var(--up) - 24px));position:fixed;left:0;bottom:calc(var(--up) - 12px);width:calc(var(--in) + 64px);height:calc(var(--tall) + 24px);overflow:hidden;pointer-events:none}
-#feel{position:absolute;right:auto;left:var(--in);bottom:12px;height:var(--tall);border-radius:24px;pointer-events:auto;touch-action:none;cursor:ns-resize;display:block;-webkit-backdrop-filter:blur(5px) contrast(.7) brightness(.95) saturate(1.6);backdrop-filter:blur(5px) contrast(.7) brightness(.95) saturate(1.6);transform:none;transition:transform .5s cubic-bezier(.25,1.25,.4,1),visibility 0s}
-#tray:not(.open) #feel{transform:translateX(calc(-100% - var(--in) - 14px));visibility:hidden;transition:transform .35s cubic-bezier(.3,.6,.4,1),visibility 0s .35s}
+/* the feel of swiping: a slider that waits off the right edge, above the lock, see byBar(). The tray clips it, so it never widens the page */
+#tray{--in:var(--right,calc(14px + env(safe-area-inset-right,0px)));--up:var(--bottom,calc(14px + env(safe-area-inset-bottom,0px)));--tall:min(272px,calc(100svh - 2*var(--up) - 132px));position:fixed;right:0;bottom:calc(var(--up) + 108px);width:calc(var(--in) + 64px);height:calc(var(--tall) + 24px);overflow:hidden;pointer-events:none}
+#feel{position:absolute;right:var(--in);left:auto;bottom:12px;height:var(--tall);border-radius:24px;pointer-events:auto;touch-action:none;cursor:ns-resize;display:block;-webkit-backdrop-filter:blur(5px) contrast(.7) brightness(.95) saturate(1.6);backdrop-filter:blur(5px) contrast(.7) brightness(.95) saturate(1.6);transform:none;transition:transform .5s cubic-bezier(.25,1.25,.4,1),visibility 0s}
+#tray:not(.open) #feel{transform:translateX(calc(100% + var(--in) + 14px));visibility:hidden;transition:transform .35s cubic-bezier(.3,.6,.4,1),visibility 0s .35s}
 #tray #feel.drag{visibility:visible;transition:none}
 #feel svg{position:absolute;left:12px;width:24px;height:24px;stroke-width:1.8;pointer-events:none}
 #feel .quick{top:12px}#feel .slow{bottom:12px}
@@ -698,9 +699,9 @@ function hold_(on){locked=on;lockT=2.2;$('lock').setAttribute('aria-pressed',on)
 function settle(){                                            // let go: it stays, just clear of the ends and of the point where it locks
   if(!pinch)return;pinch=null;nearTo=inside?Math.max(LOCK+.06,Math.min(CLOSE,nearTo)):Math.max(WIDE,Math.min(LOCK-.06,nearTo));if(Math.abs(nearTo)<.04)nearTo=0;
 }
-/* The feel of swiping, on a slider. Nothing on the page points to it: swiping in from the left, about where it waits, pulls it out;
-   swiping it back to the left puts it away. It keeps what it was set to. Up is quicker */
-const bar=$('feel'),tray=$('tray'),barOpen=()=>tray.classList.contains('open'),away=()=>bar.offsetLeft+bar.offsetWidth+14;   // how far off it waits
+/* The feel of swiping, on a slider. Nothing on the page points to it: letting a finger or the mouse rest at the right edge, about where it waits, for half a second brings it out, and so does swiping in from there;
+   swiping it back to the right puts it away. It keeps what it was set to. Up is quicker */
+const bar=$('feel'),tray=$('tray'),barOpen=()=>tray.classList.contains('open'),away=()=>tray.clientWidth-bar.offsetLeft+14;   // how far off it waits
 function slide(v,quiet){
   v=Math.max(0,Math.min(1,v));if(Math.abs(v-.5)<.035){if(feel!==1&&!quiet)buzz(8);v=.5}   // it catches a little in the middle
   setFeel(2-2*v);bar.style.setProperty('--v',v);bar.setAttribute('aria-valuenow',Math.round(v*10));
@@ -709,21 +710,21 @@ slide(.5,true);
 const knob=()=>1-feel/2;
 function showBar(on){if(on!==barOpen())buzz(8);tray.classList.toggle('open',on);if(!on)bar.blur()}
 let hauled=null;                                              // the finger moving the slider in or out
-function pullBar(e){hauled={id:e.pointerId,x0:e.clientX,from:barOpen()?0:-away(),x:0,last:e.clientX,t:performance.now(),v:0};bar.classList.add('drag');moveBar(e)}
+function pullBar(e){hauled={id:e.pointerId,x0:e.clientX,from:barOpen()?0:away(),x:0,last:e.clientX,t:performance.now(),v:0};bar.classList.add('drag');moveBar(e)}
 function moveBar(e){
   const p=hauled,t=performance.now(),x=p.from+e.clientX-p.x0;
   if(t-p.t>4){p.v+=((e.clientX-p.last)/(t-p.t)-p.v)*.6;p.last=e.clientX;p.t=t}
-  p.x=x>0?14*Math.tanh(x/60):Math.max(x,-away());              // it gives a little past its place
+  p.x=x<0?-14*Math.tanh(-x/60):Math.min(x,away());              // it gives a little past its place
   bar.style.transform=`translateX(${p.x}px)`;
 }
 function dropBar(kind){
   const p=hauled;hauled=null;if(performance.now()-p.t>90)p.v=0;
   // where a flick is heading counts more than where it was let go
-  const on=kind==='pointerup'?-p.x-p.v*160<away()*(p.from?.6:.35):!p.from;
+  const on=kind==='pointerup'?p.x+p.v*160<away()*(p.from?.6:.35):!p.from;
   bar.classList.remove('drag');bar.style.transform='';showBar(on);
 }
 // is this touch, on the grass, at the edge where the slider waits?
-function byBar(e){const b=tray.getBoundingClientRect();return !asleep()&&!barOpen()&&!hauled&&e.clientX<64&&e.clientY>b.top-40&&e.clientY<b.bottom+20}
+function byBar(e){const b=tray.getBoundingClientRect();return !asleep()&&!barOpen()&&!hauled&&innerWidth-e.clientX<64&&e.clientY>b.top-40&&e.clientY<b.bottom+20}
 let grab=null;                                                // the finger on the slider, and how far from the knob's middle it took hold
 const along=e=>{const b=bar.getBoundingClientRect();return (b.bottom-60-e.clientY)/Math.max(1,b.height-120)};
 bar.addEventListener('pointerdown',e=>{
@@ -758,7 +759,8 @@ cv.addEventListener('pointerdown',e=>{
   if(e.button||touches.length>=8||touches.some(f=>f.id===e.pointerId))return;
   try{cv.setPointerCapture(e.pointerId)}catch{}
   const p=at(e),g=under(p.x,p.y),now=performance.now(),hard=Math.min(1,Math.abs(vel)/22);
-  touches.push({id:e.pointerId,x:p.x,y:p.y,x0:p.x,y0:p.y,g,vx:0,vz:0,way:0,trail:[[now,0]],t:now,still:Math.abs(vel)<3,in_:0,first:asleep()&&onFirst(p.x,p.y),edge:!touches.length&&byBar(e)});
+  touches.push({id:e.pointerId,x:p.x,y:p.y,x0:p.x,y0:p.y,g,vx:0,vz:0,way:0,trail:[[now,0]],t:now,still:Math.abs(vel)<3,in_:0,edge:!touches.length&&byBar(e),first:asleep()&&onFirst(p.x,p.y)});
+  if(touches.length>1)for(const o of touches)o.edge=false;
   if(hard>.15)ring(g.x,g.z,.7*hard);
   if(touches.length===1){before=vel;beforeT=now}
   if(touches.length===2){pinch={size:apart(),from:near};nearTo=near}
@@ -769,10 +771,10 @@ cv.addEventListener('pointermove',e=>{
   if(hauled&&e.pointerId===hauled.id)return moveBar(e);
   const p=at(e),f=touches.find(f=>f.id===e.pointerId);
   if(!f){if(e.pointerType==='mouse'&&!e.buttons){const g=under(p.x,p.y);hover={x:p.x,y:p.y,px:hover?hover.px:g.x,pz:hover?hover.pz:q+g.z,vx:hover?hover.vx:0,vz:hover?hover.vz:0}}return}
-  if(f.edge){                                                 // it may be reaching for the hidden slider
-    const dx=p.x-f.x0,up=Math.abs(p.y-f.y0);
-    if(touches.length>1||up>14||dx<-14)f.edge=false;
-    else if(dx>10&&dx>1.5*up){lift(f.id,'cancel');return pullBar(e)}
+  if(f.edge){                                                 // sideways from the edge pulls out the hidden slider, anything else is a swipe
+    const dx=f.x0-p.x,dy=Math.abs(p.y-f.y0);
+    if(dx>10&&dx>dy*1.2){f.edge=false;lift(f.id,'cancel');return pullBar(e)}
+    if(dy>12||dx<-8)f.edge=false;
   }
   const a=under(f.x,f.y),b=under(p.x,p.y),dz=b.z-a.z,t=performance.now();
   f.x=p.x;f.y=p.y;if(Math.hypot(p.x-f.x0,p.y-f.y0)>10)f.still=false;
@@ -799,7 +801,7 @@ function lift(id,kind){
 }
 for(const n of ['pointerup','pointercancel','lostpointercapture'])cv.addEventListener(n,e=>hauled&&e.pointerId===hauled.id?dropBar(n):lift(e.pointerId,n));
 cv.addEventListener('pointerleave',()=>hover=null);
-const letGo=()=>{if(hauled)dropBar('cancel');grab=null;for(const f of [...touches])lift(f.id,'cancel');hover=null};
+const letGo=()=>{endZoom();if(hauled)dropBar('cancel');grab=null;for(const f of [...touches])lift(f.id,'cancel');hover=null};
 addEventListener('blur',letGo);
 for(const n of ['touchstart','touchmove'])cv.addEventListener(n,e=>{if(e.cancelable)e.preventDefault()},{passive:false});
 // the same zoom on a trackpad: Safari on a Mac tells of gestures, other browsers of a wheel with ctrl held
@@ -816,12 +818,24 @@ cv.addEventListener('wheel',e=>{
   if(asleep()||locked)return;
   touched=true;wheel=Math.max(-14,Math.min(14,wheel+e.deltaY*(e.deltaMode===1?18:e.deltaMode===2?h:1)/75));
 },{passive:false});
+// z zooms in and a zooms out, for as long as they are held
+let zoomer=null;
+function zoomKey(way){if(touches.length)return;clearTimeout(pad);endZoom();touched=true;anchor=0;pinch={size:1,from:nearTo};zoomer={way,by:.04}}
+function runZoom(dt){
+  if(touches.length>1||!pinch)return void(zoomer=null);       // two fingers, or the lock, have taken over
+  if(touches.length)return endZoom();
+  const z=pinch.from+zoomer.way*zoomer.by;if(z<CLOSE+.2&&z>WIDE-.2)zoomer.by+=dt*.6;
+  zoom(zoomer.way*zoomer.by);
+}
+function endZoom(){if(!zoomer)return;const {way,by}=zoomer;zoomer=null;if(!pinch)return;if(by<.14)zoom(way*.14);settle()}   // a short press still does something
+addEventListener('keyup',e=>{if(zoomer&&(e.key==='Meta'||{z:1,a:-1}[e.key.toLowerCase()]===zoomer.way))endZoom()});
 addEventListener('keydown',e=>{
   const go=e.key===' '||e.key==='Enter';if(e.target.closest&&e.target.closest('button')&&go)return;
   if(asleep()){if(go&&!e.repeat){e.preventDefault();open_()}return}
   if(e.target===bar)return;
   if((e.key==='['||e.key===']')&&!e.metaKey&&!e.ctrlKey&&!e.altKey){showBar(true);return slide(knob()+(e.key===']'?.1:-.1))}   // for those who cannot swipe
   if(e.key==='0'&&!e.metaKey&&!e.ctrlKey&&!e.altKey)return unzoom();
+  const way={z:1,a:-1}[e.key.toLowerCase()];if(way&&!e.metaKey&&!e.ctrlKey&&!e.altKey){if(!e.repeat)zoomKey(way);return}
   if((e.key==='+'||e.key==='='||e.key==='-')&&!e.metaKey&&!e.ctrlKey&&!e.altKey){touched=true;pinch={size:1,from:nearTo};anchor=0;zoom(e.key==='-'?-.29:.29);return settle()}
   const k={ArrowUp:5,ArrowDown:-5,PageUp:16,PageDown:-16,' ':e.shiftKey?-16:16}[e.key];
   if(k){e.preventDefault();touched=true;if(!locked)vel=Math.max(-TOP,Math.min(TOP,vel+k))}
@@ -834,10 +848,42 @@ word.addEventListener('pointerdown',e=>wordAt=[e.clientX,e.clientY]);
 word.addEventListener('click',e=>{
   if(wordAt&&e.detail&&Math.hypot(e.clientX-wordAt[0],e.clientY-wordAt[1])>12)return e.preventDefault();   // a swipe that began on it
   word.classList.add('lit');
-  if(self!==top||e.metaKey||e.ctrlKey||e.shiftKey||e.button)return void setTimeout(()=>word.classList.remove('lit'),900);   // it opens somewhere else, and this page stays
+  if(self!==top||e.metaKey||e.ctrlKey||e.shiftKey||e.button)return void setTimeout(()=>word.classList.remove('lit','back'),900);   // it opens somewhere else, and this page stays
   e.preventDefault();setTimeout(()=>location.assign(word.href),430);   // time to see the line being drawn
 });
-addEventListener('pageshow',()=>word.classList.remove('lit'));
+addEventListener('pageshow',()=>word.classList.remove('lit','back'));
+/* Hidden things come out where something rests for half a second: a finger that presses there, or stops there at the end of a swipe, or the mouse.
+   The word, once it has faded, comes back in its corner, and the slider at its edge. The next swipe sends the word away again */
+const HOLD=500,resting=new Map();let said=false,byMouse={word:false,bar:false};
+word.addEventListener('animationend',()=>{said=true;word.classList.remove('on')});
+function byWord(e){const r=word.getBoundingClientRect();return e.clientX<r.right+60&&e.clientY<r.bottom+40}
+function rest(s){
+  clearTimeout(s.wait);s.x=s.clientX;s.y=s.clientY;if(s.done||resting.size>1)return;
+  s.wait=setTimeout(()=>{
+    if(said&&!s.gone&&!word.classList.contains('back')&&byWord(s)){s.done=s.kept=true;byMouse.word=s.mouse;word.classList.add('back');buzz(10)}
+    else if(byBar(s)){s.done=true;byMouse.bar=s.mouse;if(!s.mouse)lift(s.id,'cancel');showBar(true)}
+  },HOLD);
+}
+const forget=id=>{const s=resting.get(id);if(s)clearTimeout(s.wait);resting.delete(id)};
+addEventListener('pointerdown',e=>{
+  forget('mouse');for(const o of resting.values())clearTimeout(o.wait);   // a second finger means something else
+  const s={id:e.pointerId,clientX:e.clientX,clientY:e.clientY,x0:e.clientX,y0:e.clientY,done:e.target!==cv,kept:e.target!==cv&&!word.contains(e.target)};resting.set(e.pointerId,s);rest(s);
+},true);
+addEventListener('pointermove',e=>{
+  let s=resting.get(e.pointerId);const over=!s&&e.pointerType==='mouse'&&!e.buttons;
+  if(over){
+    if(byMouse.word&&!byWord(e)){byMouse.word=false;word.classList.remove('back')}   // what the mouse brought out goes when it leaves
+    if(byMouse.bar&&!(grab||hauled)){const b=bar.getBoundingClientRect();if(e.clientX<b.left-50||e.clientX>b.right+50||e.clientY<b.top-50||e.clientY>b.bottom+50){byMouse.bar=false;showBar(false)}}
+    if(e.target!==cv)return forget('mouse');
+    s=resting.get('mouse');if(!s)resting.set('mouse',s={mouse:true,x:-99,y:-99});
+  }
+  if(!s)return;s.clientX=e.clientX;s.clientY=e.clientY;
+  if(!s.mouse&&!s.kept&&!s.gone&&word.classList.contains('back')&&Math.hypot(e.clientX-s.x0,e.clientY-s.y0)>14){s.gone=true;word.classList.remove('back')}
+  if(Math.hypot(e.clientX-s.x,e.clientY-s.y)>10){if(s.mouse)s.done=false;rest(s)}
+},true);
+for(const n of ['pointerup','pointercancel'])addEventListener(n,e=>forget(e.pointerId),true);
+document.documentElement.addEventListener('pointerleave',()=>forget('mouse'));
+addEventListener('wheel',()=>word.classList.remove('back'),{passive:true,capture:true});
 
 /* ---------- one frame ---------- */
 let sweep=0,sweepV=0,beat=Math.floor(q/2.6),lastStep=0,idle=0;
@@ -859,6 +905,7 @@ function frame(dt){
   stride+=dt*Math.min(3.4,1.3+sp*.07);
   // the zoom keeps up with the fingers, and lands on a spring. What is between them stays where it is on the screen
   const z0=near,k0=kick;flash+=dt;
+  if(zoomer)runZoom(dt);
   if(pinch){near+=(nearTo-near)*(1-Math.exp(-dt*24));nearV=Math.max(-2.6,Math.min(2.6,(near-z0)/dt))}
   else for(let i=0;i<4;i++){const d=dt/4;nearV+=((homing?46:170)*(nearTo-near)-(calm?26:homing?11.5:15)*nearV)*d;near+=nearV*d}
   for(let i=0;i<4;i++){const d=dt/4;kickV-=(230*kick+11*kickV)*d;kick+=kickV*d}

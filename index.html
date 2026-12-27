@@ -31,7 +31,8 @@ html.bleed,.bleed body{height:auto;overflow:visible}
 .glass:active{transform:scale(1.1)}
 #notes{margin-right:60px}
 /* a word that comes up once after the opening and fades to nothing. It is a link to the other page, which only shows when it is touched */
-#word{position:fixed;left:calc(12px + env(safe-area-inset-left,0px));top:calc(8px + env(safe-area-inset-top,0px));padding:12px 12px 13px;color:rgba(255,252,244,.95);text-decoration:none;font:400 20px/1 ui-rounded,"SF Pro Rounded",system-ui,sans-serif;letter-spacing:.015em;text-shadow:0 0 14px rgba(50,24,34,.42),0 1px 2px rgba(50,24,34,.32);opacity:0;visibility:hidden;cursor:pointer;-webkit-touch-callout:none}
+#word{position:fixed;left:calc(12px + env(safe-area-inset-left,0px));top:calc(8px + env(safe-area-inset-top,0px));padding:12px 12px 13px;color:rgba(255,252,244,.95);text-decoration:none;font:400 20px/1 ui-rounded,"SF Pro Rounded",system-ui,sans-serif;letter-spacing:.015em;text-shadow:0 0 14px rgba(50,24,34,.42),0 1px 2px rgba(50,24,34,.32);opacity:0;visibility:hidden;transition:opacity 1.5s ease-in-out,visibility 0s 1.5s;cursor:pointer;-webkit-touch-callout:none}
+#word.back{opacity:.74;visibility:visible;transition:opacity .9s ease-in-out,visibility 0s}
 .bleed #word{touch-action:none}
 .home #word{left:16px}
 #word span{display:inline-block;padding-bottom:4px;background:linear-gradient(currentColor,currentColor) 0 100%/0 1px no-repeat;transition:background-size .34s cubic-bezier(.3,.7,.3,1)}
@@ -588,7 +589,7 @@ $('notes').onclick=()=>{
 };
 
 /* ---------- the height slider ---------- */
-/* Nothing on the page points to it: it is there to be found. Swiping in from the right, about where it waits, pulls it out;
+/* Nothing on the page points to it: it is there to be found. Letting a finger or the mouse rest at the right edge, about where it waits, for half a second brings it out, and so does swiping in from there;
    swiping it back to the right puts it away. The rolls keep the height it was left at. */
 const bar=$('height'),side=$('side');
 function setHeight(v){
@@ -614,7 +615,7 @@ function dropBar(kind){
 // is this touch, on the rolls, at the edge where the slider waits?
 function byBar(e){
   const b=bar.getBoundingClientRect(),in_=innerWidth-e.clientX;
-  return !opened()&&!pulled&&in_<away()+20&&e.clientY>b.top-50&&e.clientY<b.bottom+20;
+  return !sealed()&&!opened()&&!pulled&&in_<64&&e.clientY>b.top-50&&e.clientY<b.bottom+20;
 }
 let grab=null;                                                // the finger on the slider, and how far from the knob's middle it took hold
 const along=e=>{const b=bar.getBoundingClientRect();return (b.bottom-60-e.clientY)/Math.max(1,b.height-120)};
@@ -896,10 +897,42 @@ word.addEventListener('pointerdown',e=>wordAt=[e.clientX,e.clientY]);
 word.addEventListener('click',e=>{
   if(wordAt&&e.detail&&Math.hypot(e.clientX-wordAt[0],e.clientY-wordAt[1])>12)return e.preventDefault();   // a swipe that began on it
   word.classList.add('lit');
-  if(self!==top||e.metaKey||e.ctrlKey||e.shiftKey||e.button)return void setTimeout(()=>word.classList.remove('lit'),900);   // it opens somewhere else, and this page stays
+  if(self!==top||e.metaKey||e.ctrlKey||e.shiftKey||e.button)return void setTimeout(()=>word.classList.remove('lit','back'),900);   // it opens somewhere else, and this page stays
   e.preventDefault();setTimeout(()=>location.assign(word.href),430);   // time to see the line being drawn
 });
-addEventListener('pageshow',()=>word.classList.remove('lit'));
+addEventListener('pageshow',()=>word.classList.remove('lit','back'));
+/* Hidden things come out where something rests for half a second: a finger that presses there, or stops there at the end of a swipe, or the mouse.
+   The word, once it has faded, comes back in its corner, and the slider at its edge. The next swipe sends the word away again */
+const HOLD=500,resting=new Map();let said=false,byMouse={word:false,bar:false};
+word.addEventListener('animationend',()=>{said=true;word.classList.remove('on')});
+function byWord(e){const r=word.getBoundingClientRect();return e.clientX<r.right+60&&e.clientY<r.bottom+40}
+function rest(s){
+  clearTimeout(s.wait);s.x=s.clientX;s.y=s.clientY;if(s.done||resting.size>1)return;
+  s.wait=setTimeout(()=>{
+    if(said&&!s.gone&&!word.classList.contains('back')&&byWord(s)){s.done=s.kept=true;byMouse.word=s.mouse;word.classList.add('back');buzz(10)}
+    else if(byBar(s)){s.done=true;byMouse.bar=s.mouse;if(!s.mouse)lift(s.id,'cancel');showBar(true)}
+  },HOLD);
+}
+const forget=id=>{const s=resting.get(id);if(s)clearTimeout(s.wait);resting.delete(id)};
+addEventListener('pointerdown',e=>{
+  forget('mouse');for(const o of resting.values())clearTimeout(o.wait);   // a second finger means something else
+  const s={id:e.pointerId,clientX:e.clientX,clientY:e.clientY,x0:e.clientX,y0:e.clientY,done:e.target!==cv,kept:e.target!==cv&&!word.contains(e.target)};resting.set(e.pointerId,s);rest(s);
+},true);
+addEventListener('pointermove',e=>{
+  let s=resting.get(e.pointerId);const over=!s&&e.pointerType==='mouse'&&!e.buttons;
+  if(over){
+    if(byMouse.word&&!byWord(e)){byMouse.word=false;word.classList.remove('back')}   // what the mouse brought out goes when it leaves
+    if(byMouse.bar&&!(grab||pulled)){const b=bar.getBoundingClientRect();if(e.clientX<b.left-50||e.clientX>b.right+50||e.clientY<b.top-50||e.clientY>b.bottom+50){byMouse.bar=false;showBar(false)}}
+    if(e.target!==cv)return forget('mouse');
+    s=resting.get('mouse');if(!s)resting.set('mouse',s={mouse:true,x:-99,y:-99});
+  }
+  if(!s)return;s.clientX=e.clientX;s.clientY=e.clientY;
+  if(!s.mouse&&!s.kept&&!s.gone&&word.classList.contains('back')&&Math.hypot(e.clientX-s.x0,e.clientY-s.y0)>14){s.gone=true;word.classList.remove('back')}
+  if(Math.hypot(e.clientX-s.x,e.clientY-s.y)>10){if(s.mouse)s.done=false;rest(s)}
+},true);
+for(const n of ['pointerup','pointercancel'])addEventListener(n,e=>forget(e.pointerId),true);
+document.documentElement.addEventListener('pointerleave',()=>forget('mouse'));
+addEventListener('wheel',()=>word.classList.remove('back'),{passive:true,capture:true});
 
 function burstWrap(){
   const {x,y}=wrap,now=performance.now();
@@ -958,6 +991,7 @@ function spread(dt){
   if(calm?swap.t>.7:reach(swap.t)>swap.far+260){look=swap.to;swap=null;fit=1;sum=0;count=-10}   // the looks differ in cost, so time it afresh
 }
 // how far a pinch has to go, as a natural log: 1.65 times wider, or down to 0.6. Once per gesture
+const mouse={x:0,y:0};addEventListener('pointermove',e=>{if(e.pointerType==='mouse')Object.assign(mouse,at(e))},{passive:true,capture:true});
 const PINCH=.5;
 let pad={sum:0,t:0,done:false};                               // the same on a trackpad
 function padPinch(sum,e){pad.sum=sum;if(!pad.done&&Math.abs(sum)>PINCH){const p=at(e);pad.done=flip(p.x,p.y,Math.sign(sum))}}
@@ -974,6 +1008,7 @@ cv.addEventListener('pointerdown',e=>{
   if(touches.length>=8)touches.splice(touches.findIndex(f=>!f.down),1);
   touches.push({id:e.pointerId,down:true,...place(p.x,p.y),x:p.x,y:p.y,x0:p.x,y0:p.y,ly:y,t:now,still:Math.abs(vel)<4,trail:[[now,y]],edge:!down.length&&byBar(e),
     p:0,pv:calm?0:11,r:0,d:0,dv:0,u:0,uv:0,up:2,dn:2});
+  if(down.length)for(const o of down)o.edge=false;
   if(!down.length){
     before=vel;beforeT=now;shearV-=vel*.28;vel=0;wheel=0;
     if(Math.abs(shear)<.05)T.x=p.x;
@@ -987,10 +1022,10 @@ cv.addEventListener('pointermove',e=>{
   if(sealed()){const p=at(e);if(e.pointerId===wrap.id&&Math.hypot(p.x-wrap.x0,p.y-wrap.y0)>12)wrap.id=null;return}
   const f=touches.find(f=>f.down&&f.id===e.pointerId);if(!f)return;
   const p=at(e),y=roll(p.y),dy=y-f.ly,t=performance.now();
-  if(f.edge){                                                 // it may be reaching for the hidden slider
-    const dx=f.x0-p.x,up=Math.abs(p.y-f.y0);
-    if(fingers().length>1||up>14||dx<-14)f.edge=false;
-    else if(dx>10&&dx>1.5*up){lift(f.id,'cancel');return pullBar(e)}
+  if(f.edge){                                                 // sideways from the edge pulls out the hidden slider, anything else is a swipe
+    const dx=f.x0-p.x,dy=Math.abs(p.y-f.y0);
+    if(dx>10&&dx>dy*1.2){f.edge=false;lift(f.id,'cancel');return pullBar(e)}
+    if(dy>12||dx<-8)f.edge=false;
   }
   f.x=p.x;f.y=p.y;f.ly=y;f.trail.push([t,y]);while(f.trail.length>2&&t-f.trail[0][0]>90)f.trail.shift();
   if(Math.hypot(p.x-f.x0,p.y-f.y0)>10){f.still=false;glide=null}
@@ -1131,6 +1166,8 @@ addEventListener('keydown',e=>{
   if(sealed()){if((e.key===' '||e.key==='Enter')&&!e.repeat){e.preventDefault();aimAt(0,0);burstWrap()}return}
   const k={ArrowDown:5,ArrowUp:-5,PageDown:24,PageUp:-24,' ':e.shiftKey?-24:24}[e.key];
   if((e.key==='+'||e.key==='='||e.key==='-')&&!e.metaKey&&!e.ctrlKey&&!e.altKey){showBar(true);return setHeight(setTo+(e.key==='-'?-.05:.05))}   // for those who cannot swipe
+  // z and a do what two fingers do, where the mouse is
+  const key=e.key.toLowerCase();if((key==='z'||key==='a')&&!e.metaKey&&!e.ctrlKey&&!e.altKey){if(!e.repeat)flip(mouse.x,mouse.y,key==='z'?1:-1);return}
   if(k){e.preventDefault();glide=null;vel=Math.max(-75,Math.min(75,vel+k))}
 });
 
