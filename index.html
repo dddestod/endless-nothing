@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Endless nothing</title>
-<meta name="description" content="An endless scrolling toy with no content. It opens as a sheet of realistic bubble wrap: tap a bubble and it pops, and a ripple turns the sheet into a full-screen drum of glossy, soft-lit rolls and beads. Drag or flick it and it glides with heavy momentum, jiggles and clicks into place while colours slowly drift. Tap, stretch or squeeze the rolls; a wide pinch turns the drum into clear bubble wrap you can keep popping, and back. Every roll has its own note, with a button for sound.">
+<meta name="description" content="An endless scrolling toy with no content. It opens as a sheet of realistic bubble wrap: tap a bubble and it pops, and a ripple turns the sheet into a full-screen drum of glossy, soft-lit rolls and beads. Drag or flick it and it glides with heavy momentum, jiggles and clicks into place while colours slowly drift. Tap, stretch or squeeze the rolls; spreading two fingers turns the drum into clear bubble wrap you can keep popping, then into quiet, matte clay, and pinching goes back. Every roll has its own note, with a button for sound.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <link rel="icon" type="image/png" sizes="32x32" href="icon-32.png">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -15,6 +15,7 @@
 *{box-sizing:border-box}
 html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none;background:#87949b;transition:background 1.2s;color:#fff;font:16px/1.5 system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 html.open,.open body{background:var(--top,#7c2a3e)}
+html.quiet,.quiet body{background:var(--top,#5a5e66)}
 html.home,.home body{transition:background .3s linear}
 canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab;outline:none}
 canvas:active{cursor:grabbing}
@@ -115,8 +116,8 @@ uniform float T;     // thumb, sideways from centre
 uniform float M;     // motion blur 0..1
 uniform float G;     // roll height, css px
 uniform vec4 W[4];   // ripples: x, y, radius, strength
-uniform float H;     // 0 coloured, 1 clear plastic
-uniform vec4 C;      // a change of look spreading out: x, y, how far it has reached, which way (1 to plastic, -1 to colour)
+uniform vec4 H;      // looks: plastic before and after a change, clay before and after
+uniform vec4 C;      // a change of look spreading out: x, y, how far it has reached, and 1 while there is one
 uniform sampler2D N; // one texel per roll: colour, and bead width in alpha
 uniform sampler2D K; // the slow drift of colour, 240 rolls long
 uniform sampler2D I; // which plastic bubbles have been popped: 64 along each roll
@@ -263,11 +264,27 @@ void main(){
   o=pow(max(o,0.),vec3(1./2.2));
   o+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5)/160.;
   // how much of this spot is plastic, and how much of its gloss shows
-  float A=H,Sh=H,round_=b*step(weld(vec2(fx,f*.5),cw,b,0.),1.);
+  float A=H.x,Sh=H.x,E=H.z,round_=b*step(weld(vec2(fx,f*.5),cw,b,0.),1.);
   if(abs(C.w)>.5){                                     // each bubble changes as one, as the ripple passes it
     float far=mix(length(p-C.xy),length(p-vec2(fx*G/xs,f*.5*t/dv.y)-C.xy),.8*round_),k=clamp((C.z-far)/170.,0.,1.);
-    A=C.w>0.?smoothstep(.2,.9,k):1.-smoothstep(0.,.55,k);
-    Sh=C.w>0.?smoothstep(0.,.5,k):1.-smoothstep(.3,1.,k);
+    float in_=smoothstep(.2,.9,k),out_=1.-smoothstep(0.,.55,k);
+    A=H.y*in_+H.x*out_;
+    Sh=H.y*smoothstep(0.,.5,k)+H.x*(1.-smoothstep(.3,1.,k));
+    // between plastic and clay, the clay is simply there underneath, so the colours never flash through
+    E=max(H.z,H.w)*max(H.x,H.y)+(1.-max(H.x,H.y))*(H.w*in_+H.z*(1.-in_));
+  }
+  // the quiet look: the same shapes in matte clay at dusk. One dim tone that wanders slowly, no shine, no dark gaps
+  if(E>.002){
+    float m=max(0.,1.-q),up=clamp(press,0.,1.2);
+    vec2 sl=G*.2*(1.-.45*up)*pow(m,.5)*dq*(1.-M);         // a swell that levels out before it meets the next
+    vec3 cn=normalize(vec3(sl+vec2(0.,cy*.3),1.)),cl=normalize(vec3(-.16,-.78,1.));
+    vec3 d=drift(c);float lum=dot(d,vec3(.25,.6,.15));
+    vec3 tone=mix(vec3(.128,.142,.172),vec3(.225,.180,.150),smoothstep(-.52,.42,p.y/R.y))*mix(vec3(1.),d/max(lum,.02),.2)*(1.+.10*(h1(vec2(id,7.))-.5)*(1.-M));
+    vec2 gr=vec2(p.x,c*G);
+    float sand=(noise(gr/1.7)+.7*noise(gr/4.3+9.)-.85)*.06*(1.-M);
+    tone*=(.30+.70*dot(cn,cl)/cl.z)*mix(.80,1.,mix(smoothstep(0.,.42,m),1.,M))*(1.+sand)*(1.-.10*up);
+    tone*=mix(.5,1.,smoothstep(.3,.95,sqrt(max(0.,1.-cy*cy))));
+    o=mix(o,pow(max(tone,0.),vec3(1./2.2))+(h1(gl_FragCoord.xy)-.5)/110.,E);
   }
   if(A+Sh>.002){
     float shut=step(.2,b),e=.6/G;
@@ -462,7 +479,7 @@ function judge(avg){
 /* Sound is on by default, but browsers hold audio back until the first real touch, click or key, and iPhones can
    take it away again (a call, another app, the lock screen). `on` is the setting, which the button shows;
    live() is what the audio is really doing. */
-let ac,out,wet,air,airF,click,grain,pull,on=true,starting=null;
+let ac,out,hood,wet,air,airF,click,grain,pull,on=true,starting=null;
 const live=()=>!!(on&&ac&&ac.state==='running'),nap=ms=>new Promise(f=>setTimeout(f,ms));
 const paint=()=>$('sound').setAttribute('aria-pressed',on);
 // 'playback' lets sound through the iPhone silent switch, where Safari supports it, but can pause other music.
@@ -479,7 +496,8 @@ function build(){
   const half=ac.createGain(),lid=ac.createWaveShaper(),cu=new Float32Array(1025);half.gain.value=.5;
   for(let i=0;i<1025;i++){const x=(i-512)/256,a=Math.abs(x);cu[i]=a<.6?x:Math.sign(x)*(.6+.36*Math.tanh((a-.6)/.36))}
   lid.curve=cu;comp.connect(half);half.connect(lid);lid.connect(ac.destination);
-  out=ac.createGain();out.gain.value=.9;out.connect(comp);
+  out=ac.createGain();out.gain.value=.9;
+  hood=ac.createBiquadFilter();hood.type='lowpass';hood.Q.value=.3;out.connect(hood);hood.connect(comp);veil(face()===2,0);
   const n=ac.sampleRate,ir=ac.createBuffer(2,n*2.6,n);
   for(let c=0;c<2;c++){const d=ir.getChannelData(c);let y=0;for(let i=0;i<d.length;i++){const t=i/d.length;y+=((Math.random()*2-1)-y)*(.5-.42*t);d[i]=y*(1-t)**3.2}}
   const rv=ac.createConvolver();rv.buffer=ir;wet=ac.createGain();wet.gain.value=.55;wet.connect(rv);rv.connect(out);
@@ -500,6 +518,12 @@ function build(){
   for(const o of [tone,edgy,drag,slip])o.start();
   pull={tone,edgy,lp,bp,dragG,slip,level,pan};
   return true;
+}
+// the clay look is heard as if through a wall of felt: softer, with the top taken off
+function veil(on,k=.25){
+  if(!ac||!hood)return;
+  const t=ac.currentTime,to=(p,v)=>{if(k)p.setTargetAtTime(v,t,k);else p.value=v};
+  to(hood.frequency,Math.min(ac.sampleRate/2-100,on?1500:22000));to(out.gain,on?.62:.9);
 }
 // turn sound on from the button. Resolves true once the audio clock is really moving
 function start(){
@@ -561,9 +585,18 @@ function note(id,at,rate){
   pluck(id,t,.2/(1+rate/11),Math.max(-.6,Math.min(.6,T.x/(w||1)*1.4)));
 }
 function pluck(id,t,g,side){
-  const f=freq(id),pan=ac.createStereoPanner?ac.createStereoPanner():ac.createGain(),plastic=swap?swap.to:look;
+  const f=freq(id),pan=ac.createStereoPanner?ac.createStereoPanner():ac.createGain(),plastic=face()===1;
   if(pan.pan)pan.pan.value=side;
   pan.connect(out);
+  if(face()===2){
+    // on clay: a hand brushing past, and only every third roll a low felt-piano note, a touch out of true like old tape
+    rub(pan,t,900,g*.5,.09);
+    if(tune&&mod(id,3)===0){
+      pan.connect(wet);const n=f*(f>330?.5:1);
+      blip(pan,t,n*.994,n,.09,g*.8,1.1,.014);blip(pan,t,n*1.004,n*1.004,0,g*.3,.9,.014);blip(pan,t,n*2,n*2,0,g*.16,.4,.012);
+    }
+    return;
+  }
   if(plastic){
     // on bubble wrap, the same note as a little closed tube of air: hollow, shorter and drier, with a crackle of film
     g*=.8;
@@ -637,6 +670,13 @@ function burst(side,size=1){
   if(size>1.5)rub(pan,t+.012,2400,.16*a,.05+.05*size);
 }
 // a bubble that is already flat only crackles a little
+// settling into the clay look: one slow breath instead of a pop
+function hush(side){
+  if(!live())return;
+  const t=ac.currentTime+.002,pan=ac.createStereoPanner?ac.createStereoPanner():ac.createGain();
+  if(pan.pan)pan.pan.value=side;pan.connect(out);pan.connect(wet);
+  rub(pan,t,1100,.5,.7);thud(pan,t,150,.3,.4);
+}
 function crinkle(side){
   if(!live())return;
   const t=ac.currentTime+.002,pan=ac.createStereoPanner?ac.createStereoPanner():ac.createGain();
@@ -789,16 +829,22 @@ function drawWrap(id){
 }
 /* ---------- two looks for the drum: glossy colour, and clear bubble wrap. A pinch or a spread changes it ---------- */
 let look=0,swap=null;
+const face=()=>swap?swap.to:look;                             // 0 colour, 1 bubble wrap, 2 clay: the look now, or the one on its way
 function dress(to){
-  document.documentElement.classList.toggle('open',!to);
-  cv.setAttribute('aria-label',`An endless drum of ${to?'clear bubble wrap':'soft glossy rolls'}. Drag, flick, use the wheel or the arrow keys to scroll. ${to?'Tap to pop a bubble. ':''}Pinch to change how it looks.`);
+  const root=document.documentElement;
+  root.classList.toggle('open',to===0);root.classList.toggle('quiet',to===2);root.style.removeProperty('--top');sky='';skyT=0;
+  cv.setAttribute('aria-label',`An endless drum of ${['soft glossy rolls','clear bubble wrap','quiet matte clay'][to]}. Drag, flick, use the wheel or the arrow keys to scroll. ${to===1?'Tap to pop a bubble. ':''}Spread or pinch to change how it looks.`);
+  veil(to===2);
 }
-function flip(x,y){
+// spreading two fingers goes on to the next look, pinching goes back; past either end it comes round again
+function flip(x,y,way){
   if(wrap||swap)return false;
-  swap={x,y,t:0,to:1-look,far:corner(x,y)};dress(swap.to);
-  if(swap.to){popping=[];pops.fill(0);sendPops()}             // always a fresh sheet
-  if(!calm)ripple(x,y,.42);
-  burst(Math.max(-.6,Math.min(.6,x/(w||1)*1.4)));buzz(14);
+  swap={x,y,t:0,to:mod(look+way,3),far:corner(x,y)};dress(swap.to);
+  if(swap.to===1){popping=[];pops.fill(0);sendPops()}         // always a fresh sheet
+  if(!calm)ripple(x,y,swap.to===2?.26:.42);
+  const side=Math.max(-.6,Math.min(.6,x/(w||1)*1.4));
+  if(swap.to===2)hush(side);else burst(side);
+  buzz(swap.to===2?6:14);
   return true;
 }
 function spread(dt){
@@ -808,7 +854,7 @@ function spread(dt){
 // how far a pinch has to go, as a natural log: 1.65 times wider, or down to 0.6. Once per gesture
 const PINCH=.5;
 let pad={sum:0,t:0,done:false};                               // the same on a trackpad
-function padPinch(sum,e){pad.sum=sum;if(!pad.done&&Math.abs(sum)>PINCH){const p=at(e);pad.done=flip(p.x,p.y)}}
+function padPinch(sum,e){pad.sum=sum;if(!pad.done&&Math.abs(sum)>PINCH){const p=at(e);pad.done=flip(p.x,p.y,Math.sign(sum))}}
 
 cv.addEventListener('pointerdown',e=>{
   if(sealed()){
@@ -936,7 +982,7 @@ function feel(dt){
     if(g.mode!==2||g.count!==n)g.base=size/Math.exp(g.strain);  // another finger joining must not jump
     const now=Math.log(size/g.base);rate=(now-g.strain)/dt;g.strain=now;
     g.id=down[0].n;g.side=cx/(w||1);
-    if(!g.done&&Math.abs(now)>PINCH&&Math.abs(size-g.from)>30)g.done=flip(cx,cy);
+    if(!g.done&&Math.abs(now)>PINCH&&Math.abs(size-g.from)>30)g.done=flip(cx,cy,Math.sign(now));
   }else if(mode===1){
     const f=down[0];
     if(g.mode!==1||g.n!==f.id){g.n=f.id;g.slide=0;g.x=f.x;g.y=f.y}
@@ -1017,7 +1063,7 @@ function frame(dt){
   if(now!==tick){
     const dir=Math.sign(now-tick),cnt=Math.abs(now-tick);
     for(let i=1;i<=Math.min(cnt,4);i++)note(tick+dir*i,(i-1)/Math.min(cnt,4)*dt,sp);
-    buzz(sp>20?3:6);
+    if(face()!==2)buzz(sp>20?3:6);
     tick=now;
   }
   if(air){const t=ac.currentTime;air.gain.setTargetAtTime(Math.min(.34,(sp/60)**1.4*.4),t,.06);airF.frequency.setTargetAtTime(180+sp*26,t,.06)}
@@ -1030,12 +1076,16 @@ function frame(dt){
 // Nothing can remove it, so the background follows the rolls passing under it.
 let skyT=0,sky='';
 function skyline(now){
-  if(!home||now-skyT<120||(swap?swap.to:look)||sealed())return;
+  if(!home||now-skyT<120||face()===1||sealed())return;
   skyT=now;
   const c=[0,0,0],m=Math.min(1,blur);
   for(let i=0;i<8;i++){
     const n=Math.floor(shown+roll(i*13-h/2)),a=mod(n,960)*4,b=Math.floor(mod(n,240)*256/240)*4;
     for(let j=0;j<3;j++)c[j]+=((inks.N[a+j]/255)**2*(1-m)+(inks.K[b+j]/255)**2*m)/8;
+  }
+  if(face()===2){                                              // clay: one tone, barely tinted
+    const b=Math.floor(mod(shown,240)*256/240)*4,d=[0,1,2].map(j=>(inks.K[b+j]/255)**2),l=Math.max(.02,d[0]*.25+d[1]*.6+d[2]*.15);
+    [.128,.142,.172].forEach((v,j)=>c[j]=Math.max(0,(v*(.8+.2*d[j]/l)*.62-.035)/.55));
   }
   const t=`rgb(${c.map(v=>Math.round(255*(v*.55+.035)**(1/2.2)))})`;
   if(t!==sky)document.documentElement.style.setProperty('--top',sky=t);
@@ -1048,8 +1098,12 @@ function draw(){
   gl.uniform2f(U.R,w,h);gl.uniform4fv(U.Lens,lens.flatMap(l=>[...l,vis]));gl.uniform1f(U.D,cv.width/w);gl.uniform1f(U.F,shown-id);gl.uniform1f(U.B,mod(id,960));
   gl.uniform1f(U.S,shear);gl.uniform1f(U.T,T.x);gl.uniform1f(U.M,blur);gl.uniform1f(U.G,G);
   gl.uniform4fv(U.W,waves().flat());
-  gl.uniform1f(U.H,swap&&calm?look+(swap.to-look)*smooth(0,.7,swap.t):look);
-  gl.uniform4f(U.C,...(swap&&!calm?[swap.x,swap.y,reach(swap.t),swap.to?1:-1]:[0,0,0,0]));
+  const is=n=>+(look===n),will=n=>swap?+(swap.to===n):is(n);
+  if(swap&&calm){                                              // a plain fade, for those who asked for less motion
+    const k=smooth(0,.7,swap.t),fade=n=>is(n)+(will(n)-is(n))*k;
+    gl.uniform4f(U.H,fade(1),0,look&&swap.to?1:fade(2),0);
+  }else gl.uniform4f(U.H,is(1),will(1),is(2),will(2));
+  gl.uniform4f(U.C,...(swap&&!calm?[swap.x,swap.y,reach(swap.t),1]:[0,0,0,0]));
   gl.uniform1i(U.J,slots.length);
   if(slots.length){
     gl.uniform2f(U.V,Math.min(...slots.map(s=>s.n-s.up))-id-1,Math.max(...slots.map(s=>s.n+s.dn))-id+2);
