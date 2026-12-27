@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Endless pool</title>
+<meta name="description" content="An endless swim through a sunlit pool with no content. Pull down and glide: tiles and lane lines slide by below, nets of light move over them, and the water always slows you to an easy pace. Sound is made live.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="endless pool">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#2ba6d2">
+<style>
+:root{color-scheme:dark;--right:calc(14px + env(safe-area-inset-right,0px));--bottom:calc(14px + env(safe-area-inset-bottom,0px))}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none;background:#2ba6d2;color:#fff;font:16px/1.5 system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab;outline:none}
+canvas:active{cursor:grabbing}
+/* iPhone: see bleed() */
+html.bleed,.bleed body{height:auto;overflow:visible}
+.bleed body{position:relative;scrollbar-width:none}
+.bleed canvas{position:absolute;inset:0 auto auto 0}
+.bleed .glass{touch-action:none}
+.tab{--right:34px}                                            /* right above Safari's tabs button */
+.home{--right:max(28px,calc(14px + env(safe-area-inset-right,0px)));--bottom:28px}   /* the same gap both ways, following the screen's round corner */
+/* glass, like Safari's own buttons: the shader bends the picture under it (Lens), this softens it and adds the lit rim */
+.glass{position:fixed;right:var(--right);bottom:var(--bottom);width:48px;height:48px;padding:0;border:0;border-radius:50%;background:rgba(10,50,80,.16);-webkit-backdrop-filter:blur(1px) contrast(.6) brightness(.86) saturate(1.7);backdrop-filter:blur(1px) contrast(.6) brightness(.86) saturate(1.7);box-shadow:0 0 0 .5px rgba(0,0,0,.22),0 2px 10px rgba(0,0,0,.08),inset 0 0 0 .7px rgba(226,246,255,.2),inset 0 1px .5px rgba(230,248,255,.24),inset 0 -1px .5px rgba(230,248,255,.2);color:#fff;display:grid;place-items:center;transition:transform .35s cubic-bezier(.3,1.7,.5,1);cursor:pointer;touch-action:manipulation}
+.glass:active{transform:scale(1.1)}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.glass{background:rgba(10,50,80,.45)}}
+.glass:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.glass svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round}
+[aria-pressed=true] .no,[aria-pressed=false] .yes{display:none}
+.hide{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#fail{position:fixed;inset:0;display:grid;place-items:center;padding:32px;text-align:center}
+#fail[hidden]{display:none}
+@media (prefers-reduced-motion:reduce){.glass{transition:none}.glass:active{transform:none}}
+</style></head><body>
+<h1 class="hide">Endless pool</h1>
+<canvas id="c" tabindex="0" role="img" aria-label="Swimming through a sunlit pool. Swipe, drag or scroll down to glide on over the tiles, and tap to send a ripple through the light. The up and down arrow keys swim too."></canvas>
+<button id="sound" class="glass" type="button" aria-pressed="true" aria-label="Sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.500 9.500z"/><path class="yes" d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11"/><path class="no" d="m16 9.500 5 5m0-5-5 5"/></svg></button>
+<p id="fail" hidden>This needs WebGL 2, which is turned off or missing in this browser.</p>
+
+<script id="common" type="x-shader/x">
+precision highp float;precision highp int;precision highp sampler2D;
+</script>
+
+<script id="full" type="x-shader/x">
+void main(){gl_Position=vec4(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.,0.,1.);}
+</script>
+
+<!-- How the surface leans, on a square that repeats: its slope (r, g) -->
+<script id="wave" type="x-shader/x">
+out vec4 o;uniform vec4 Wv[WAVES];uniform float N;
+void main(){
+  vec2 p=gl_FragCoord.xy/N,g=vec2(0.);
+  for(int i=0;i<WAVES;i++)g+=Wv[i].xy*Wv[i].z*cos(6.2831853*dot(Wv[i].xy,p)+Wv[i].w);
+  o=vec4(g*3.+.5,0.,1.);
+}
+</script>
+
+<!-- The net of light: a sheet of sunlight bent by those waves and laid on the floor. Where it is squeezed together it is bright -->
+<script id="net" type="x-shader/x">
+out vec2 was;uniform vec4 Wv[WAVES];uniform float Bend;
+void main(){
+  int i=gl_VertexID/6,c=gl_VertexID%6;vec2 q=vec2(i%GRID,i/GRID)+vec2(c==1||c==2||c==4?1.:0.,c==2||c==4||c==5?1.:0.);
+  vec2 p=q/float(GRID)*1.36-.18,g=vec2(0.);
+  for(int i=0;i<WAVES;i++)g+=Wv[i].xy*Wv[i].z*cos(6.2831853*dot(Wv[i].xy,p)+Wv[i].w);
+  was=p;gl_Position=vec4((p+g*Bend)*2.-1.,0.,1.);
+}
+----
+in vec2 was;out vec4 o;uniform float N;
+void main(){vec2 a=dFdx(was),b=dFdy(was);o=vec4(min(1.,abs(a.x*b.y-a.y*b.x)*N*N*.16));}
+</script>
+
+<!-- What a swimmer sees. Lengths are in metres, the eye is at 0; x to the right, y up, z ahead -->
+<script id="view" type="x-shader/x">
+out vec4 o;
+uniform sampler2D Net,Wave,Mist;
+uniform vec2 R;uniform vec3 Lens;uniform float Px,F,Q,Ql,X,Blur,Go,Fast;   // Ql: how far along the light is, see frame()
+uniform vec4 Tilt;               // sine and cosine of how far down it looks, and of the roll
+uniform vec4 Rip[RINGS];         // where a touch sent a ring, in points from the middle; its age; its strength
+const float TILE=1./.15,SIDE=4.;             // the square the light repeats on
+// how much of a stretch as wide as f is covered by lines w wide that come once every 1
+float lines(float x,float w,float f){f=max(f,1e-4);float a=x-f*.5+w*.5,b=x+f*.5+w*.5;return clamp((floor(b)*w+min(fract(b),w)-floor(a)*w-min(fract(a),w))/f,0.,1.);}
+float light(vec2 p,float lod){
+  // two sheets of it, so the repeat does not show. A glide draws it out softly
+  float s=0.;for(int i=-1;i<=1;i++){vec2 d=vec2(0.,float(i)*Blur*.3);s+=textureLod(Net,(p+d)/SIDE,lod).r;}
+  float b=textureLod(Net,(mat2(.5,.6666667,-.6666667,.5)*p+vec2(1.3,2.1))/SIDE,lod+.6).r;
+  return (s*.333*.62+b*.38)/.16;
+}
+vec3 floor_(vec2 p,float far,vec2 ft){
+  vec2 g=(textureLod(Wave,p/SIDE*.5,1.5).rg-.5)*.17;p+=g*(.62+.05*far);             // the water between bends the lines
+  float grout=1.-(1.-lines(p.x*TILE,.058,ft.x*TILE))*(1.-lines(p.y*TILE,.058,(ft.y+Blur)*TILE));
+  vec2 id=floor(p*TILE);id.y=mod(id.y,80.);float each=fract(sin(dot(id,vec2(12.9898,78.233)))*43758.5453);
+  float plain=smoothstep(.05,.22,ft.y+Blur*.8);
+  vec4 m=textureLod(Mist,p/12.,1.);
+  vec3 c=mix(vec3(.50,.80,.82),vec3(.66,.90,.88),mix(each,.5,plain)*.55+m.r*.6-.12);
+  // the dark line down the middle of every lane, with a short bar across it now and then
+  float sx=max(ft.x,.004),l=mod(p.x+1.25,2.5)-1.25,z=mod(p.y+6.,12.)-6.,sy=ft.y+Blur+.004;
+  float line=smoothstep(.13+sx,.13-sx,abs(l)),bar=smoothstep(.5+sx,.5-sx,abs(l))*clamp((min(z+sy*.5,.13)-max(z-sy*.5,-.13))/sy,0.,1.);
+  c=mix(c,vec3(.035,.13,.30)+.02*each*(1.-plain),max(line,bar)*.93);
+  c*=1.-grout*.30*(1.-max(line,bar)*1.6);
+  float lod=clamp(log2(max(ft.x,ft.y*.5)*NET/SIDE),1.25,6.)+Go*1.3,k=light(p+g*.25+vec2(0.,Ql-Q),lod);k*=1.22/(1.+.24*k);k=mix(k,.92,Fast);
+  float slow=.72+.56*m.g;
+  return c*(vec3(.42,.52,.58)+vec3(.66,.56,.44)*k*slow);
+}
+vec3 deep(float y){return mix(vec3(.010,.19,.42),vec3(.09,.50,.70),smoothstep(-.30,.24,y));}
+void main(){
+  vec2 s=vec2(gl_FragCoord.x*Px-R.x*.5,gl_FragCoord.y*Px-R.y*.5);           // points from the middle, y up
+  vec2 b=s-Lens.xy;float inb=length(b)/Lens.z;if(inb<1.)s=Lens.xy+b*(1.-.55*smoothstep(.45,1.,inb))*.86;
+  float glow=0.;
+  for(int i=0;i<RINGS;i++){                                                // soft rings on their way out
+    float w=Rip[i].w;if(w<=0.)continue;vec2 d=s-Rip[i].xy;float l=length(d)+1e-3,r=Rip[i].z*150.,wide=26.+Rip[i].z*34.,e=(l-r)/wide,a=w*exp(-e*e);
+    s-=d/l*a*sin(e*2.2)*20.;glow+=a*cos(e*2.4);
+  }
+  s=mat2(Tilt.w,Tilt.z,-Tilt.z,Tilt.w)*s;
+  vec3 d=vec3(s.x,s.y,F);d=normalize(vec3(d.x,d.y*Tilt.y-d.z*Tilt.x,d.z*Tilt.y+d.y*Tilt.x));
+  const float H=DOWN,U=UP;
+  vec2 at=vec2(X,Q);vec3 c,tint=deep(d.y);float t,far,pix=Px/F;vec3 r=d;vec2 P;float sky=0.;
+  if(d.y<0.){t=min(H/-d.y,60.);far=t;P=d.xz*t;}
+  else{
+    // the underside of the surface: straight up it lets the sky in, ahead it is a mirror for the pool
+    t=min(U/max(d.y,1e-3),60.);vec2 S=d.xz*t,al=vec2(X,Ql),g=(textureLod(Wave,(S+al)/SIDE,clamp(log2(t*pix*256./SIDE/max(d.y,.05)),0.,6.)).rg-.5)
+      +(textureLod(Wave,(S+al).yx/SIDE*.37+.3,clamp(log2(t*pix*96./SIDE/max(d.y,.05)),0.,6.)).rg-.5)*.7;
+    vec3 n=normalize(vec3(g.x,-1.,g.y*.8)*vec3(.19,1.,.19));r=reflect(d,n);r.y=min(r.y,-.03);
+    float ci=max(0.,-dot(d,n)),s2=1.77*(1.-ci*ci);sky=smoothstep(1.10,.80,s2);
+    float t2=min((H+U)/-r.y,60.);P=S+r.xz*t2;far=t+t2*.8;
+  }
+  float ry=max(-r.y,.02),dist=d.y<0.?t:far;
+  c=floor_(P+at,far,vec2(dist*pix,dist*pix/ry)*1.1);
+  if(d.y>=0.)c=c*vec3(.72,.86,.92)+.02;
+  vec3 through=exp(-far*vec3(.30,.105,.075));
+  c=c*through+tint*(1.-exp(-far*.155));
+  if(d.y>=0.){vec3 k=mix(vec3(.62,.93,.98),vec3(1.,.985,.92),sky)*1.05;c=mix(c,k,sky*.85*exp(-t*.10));c+=vec3(.10,.17,.17)*exp(-t*.22);}
+  // a rope floats right above every dark line, so the two run into one
+  float mid=floor(X/2.5+.5);
+  for(int i=0;i<3;i++){
+    vec2 e=vec2((mid+float(i)-1.)*2.5-X,U-.045),v=d.xy;float vv=dot(v,v),T=dot(e,v)/max(vv,1e-5),D=(e.x*v.y-e.y*v.x)/sqrt(max(vv,1e-5));
+    if(T<=0.||T>40.)continue;float z=T*d.z,w=T*pix+.002,k=smoothstep(.062+w,.062-w,abs(D));if(k<=0.||z<0.)continue;
+    float fz=T*pix*3.+Blur,part=lines((z+Q)*.25,.5,fz*.25+.03),disc=lines((z+Q)*10.,.42,fz*10.);
+    float up=abs(D)/.062*.5+D/.062*clamp(e.x*2.,-1.,1.)*.5;
+    vec3 q=mix(vec3(.93,.95,.92),vec3(1.,.36,.24),part)*(.86-.20*up)*(1.-.30*disc);
+    c=mix(c,q*exp(-T*vec3(.12,.09,.08))+tint*(1.-exp(-T*.12)),k);
+  }
+  // shafts of light standing in the water
+  float ray=0.,end=min(t,9.);
+  for(int i=0;i<7;i++){float T=end*(float(i)+.5)/7.;vec3 p=d*T;vec2 u=(p.xz+at)+vec2(.42,-.30)*(U-p.y)+vec2(0.,Ql-Q);ray+=(textureLod(Net,u/SIDE*.8,4.1).r/.16-.80)*exp(-T*.13);}
+  c+=vec3(.30,.46,.44)*(1.-exp(-max(0.,ray)*.11*end*.2))*(1.-.35*Go);
+  c+=vec3(.35,.45,.42)*glow*.13;
+  c*=1.-.16*dot(s/R.y,s/R.y)*1.6;
+  c=c/(1.+.22*max(c-.55,0.));
+  float n=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+  o=vec4(pow(clamp(c,0.,1.),vec3(.93))+(n-.5)/255.,1.);
+}
+</script>
+
+<!-- Bubbles -->
+<script id="bubble" type="x-shader/x">
+layout(location=0) in vec4 A;out vec3 k;uniform vec2 R;    // where, in points from the middle; how big; how clear
+void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float r=A.z+1.;k=vec3(c*r/A.z,A.w);gl_Position=vec4((A.xy+c*r)/(R*.5),0.,1.);}
+----
+in vec3 k;out vec4 o;uniform float Px;
+void main(){
+  float d=length(k.xy),e=max(fwidth(d),.02);if(d>1.+e)discard;
+  float rim=smoothstep(.55,.97,d),in_=smoothstep(1.+e,1.-e,d);vec2 g=k.xy-vec2(-.32,.42),b=k.xy-vec2(.25,-.5);
+  float a=.10+.42*rim*(.55+.45*k.y)+.85*smoothstep(.30,.04,length(g))+.30*smoothstep(.45,.05,length(b*vec2(.8,1.6)));
+  o=vec4(vec3(.86,.98,1.),min(1.,a)*in_*k.z);
+}
+</script>
+
+<script>
+{
+const $=i=>document.getElementById(i),cv=$('c');
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const gl=cv.getContext('webgl2',{antialias:false,alpha:false,depth:false,powerPreference:'high-performance'});
+const mixn=(a,b,k)=>a+(b-a)*k,clamp=(x,a,b)=>x<a?a:x>b?b:x,rnd=(a,b)=>a+Math.random()*(b-a);
+const smooth=(a,b,x)=>{x=clamp((x-a)/(b-a),0,1);return x*x*(3-2*x)};
+
+/* ---------- what to tune. Metres and seconds ---------- */
+const TOP=calm?1.3:2.1,   // the fastest glide there is, however hard or often someone swipes
+  EASY=6,                 // how hard a swipe has to be to come near it; larger is lazier
+  SLIP=3.1,                 // up to about this speed the pool sticks to the finger, beyond it the water slips past
+  THICK=[.15,.085,.02],   // what slows a glide: with the square of the speed, with the speed, always
+  SOFT=2.9,               // how gently one speed turns into another; smaller is softer
+  SMEAR=.13,              // how far the tiles run together at speed, as a time. It is what keeps them from flickering
+  CARRY=.75,              // the light slides over the floor no faster than this, so it cannot flicker past
+  DRIFT=calm?0:.13,       // left alone, it floats on this fast
+  DOWN=1.75,UP=.62,       // from the eye to the floor, and to the surface
+  LOOK=.46;               // how far down it looks, in radians
+
+/* ---------- drawing ---------- */
+const WAVES=14,GRID=150,NET=768,RINGS=6;
+let prog={},tex={},fbs={},bubV,bubB,vao0,ok=false;
+function make(vs,fs){
+  const head='#version 300 es\n'+$('common').textContent,p=gl.createProgram();
+  for(const [t,s] of [[gl.VERTEX_SHADER,head+vs],[gl.FRAGMENT_SHADER,head+fs]]){
+    const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);
+    if(!gl.getShaderParameter(o,gl.COMPILE_STATUS)&&!gl.isContextLost())throw Error(gl.getShaderInfoLog(o)+s.slice(0,80));gl.attachShader(p,o);
+  }
+  gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS)&&!gl.isContextLost())throw Error(gl.getProgramInfoLog(p));
+  const u={};for(let i=0,n=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);i<n;i++){const k=gl.getActiveUniform(p,i).name;u[k]=gl.getUniformLocation(p,k)}
+  return {p,u};
+}
+function sheet(a,b,min,wrap,fmt=gl.RGBA8,levels=1){
+  const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texStorage2D(gl.TEXTURE_2D,levels,fmt,a,b);
+  for(const [k,v] of [[gl.TEXTURE_MIN_FILTER,min],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,wrap],[gl.TEXTURE_WRAP_T,wrap]])gl.texParameteri(gl.TEXTURE_2D,k,v);
+  return t;
+}
+
+// soft clouds that repeat, for the unevenness of tiles and light
+function clouds(){
+  const n=128,d=new Uint8Array(n*n*4);let s=11;const r=()=>(s=(s*16807)%2147483647)/2147483647,e=x=>x*x*(3-2*x);
+  for(let c=0;c<2;c++){const a=new Float32Array(n*n);
+    for(const [f,k] of c?[[3,.6],[7,.3],[16,.1]]:[[6,.5],[15,.3],[40,.2]]){const g=Float32Array.from({length:f*f},r),z=n/f;
+      for(let y=0;y<n;y++){const j=Math.floor(y/z),v=e(y/z-j);for(let x=0;x<n;x++){const i=Math.floor(x/z),u=e(x/z-i),A=g[j%f*f+i%f],B=g[j%f*f+(i+1)%f],C=g[(j+1)%f*f+i%f],D=g[(j+1)%f*f+(i+1)%f];a[y*n+x]+=k*(A+(B-A)*u+(C-A)*v+(A-B-C+D)*u*v)}}}
+    a.forEach((v,i)=>d[i*4+c]=v*255)}
+  return d;
+}
+function setup(){
+  const t=i=>$(i).textContent.replace(/WAVES/g,WAVES).replace(/GRID/g,GRID).replace(/RINGS/g,RINGS).replace(/\bNET\b/g,NET+'.').replace(/\bDOWN\b/g,DOWN.toFixed(3)).replace(/\bUP\b/g,UP.toFixed(3)),full=t('full');
+  prog={wave:make(full,t('wave')),net:make(...t('net').split('----\n')),view:make(full,t('view')),bubble:make(...t('bubble').split('----\n'))};
+  vao0=gl.createVertexArray();gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);gl.activeTexture(gl.TEXTURE0);
+  const M=gl.LINEAR_MIPMAP_LINEAR,W=gl.REPEAT;
+  tex={net:sheet(NET,NET,M,W,gl.RGB10_A2,9),wave:sheet(256,256,M,W,gl.RGB10_A2,8),mist:sheet(128,128,M,W,gl.RGBA8,8)};
+  gl.bindTexture(gl.TEXTURE_2D,tex.mist);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,128,128,gl.RGBA,gl.UNSIGNED_BYTE,clouds());gl.generateMipmap(gl.TEXTURE_2D);
+  for(const k of ['net','wave']){fbs[k]=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,fbs[k]);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tex[k],0)}
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+  bubV=gl.createVertexArray();bubB=gl.createBuffer();gl.bindVertexArray(bubV);gl.bindBuffer(gl.ARRAY_BUFFER,bubB);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,4,gl.FLOAT,false,16,0);gl.vertexAttribDivisor(0,1);
+  gl.bindVertexArray(null);ok=true;
+}
+
+/* ---------- size of the page ---------- */
+const iphone=/iP(hone|od)/.test(navigator.userAgent)&&self===top,home=iphone&&!!navigator.standalone;
+let over=0;                                                   // px past each edge
+function bleed(){
+  if(!iphone)return;
+  const wide=innerWidth>innerHeight,s=wide?Math.min(screen.width,screen.height):Math.max(screen.width,screen.height);
+  over=Math.max(0,Math.min(240,Math.round(s-innerHeight)));
+  const c=document.documentElement.classList;c.add('bleed');c.toggle('tab',!wide&&over>60&&!navigator.standalone);c.toggle('home',home);
+  cv.style.height=innerHeight+2*over+'px';document.body.style.height=innerHeight+2*over+'px';
+  hold();
+}
+function hold(){if(iphone&&Math.abs(scrollY-over)>.5)scrollTo(0,over)}
+let lens=[0,0,0],w=0,h=0,full=[1,1];
+// `fit` is the share of the resolution in use. It only drops when the GPU itself is measured to be too slow
+let fit=1,capped=false,sum=0,count=-20,calmFor=0;
+function size(){
+  const b=cv.getBoundingClientRect(),d=Math.min(2,devicePixelRatio||1);
+  if(!b.width||!b.height)return;
+  w=b.width;h=b.height;
+  full=[Math.round(w*d),Math.round(h*d)];
+  const s=$('sound'),t=s.getBoundingClientRect();lens=[t.left+t.width/2-b.left,t.top+t.height/2-b.top,s.offsetWidth/2];
+}
+function useScale(k){
+  const a=Math.max(1,Math.round(full[0]*k)),b=Math.max(1,Math.round(full[1]*k));
+  if(cv.width!==a||cv.height!==b){cv.width=a;cv.height=b}
+}
+// how long the GPU needs for one frame, in ms: reading a pixel back makes it finish
+const px=new Uint8Array(4),drain=()=>gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);
+function cost(){drain();const t=performance.now();draw();drain();return performance.now()-t}
+function judge(avg){
+  // Late frames alone do not mean a slow phone: Low Power Mode holds pages to 30 a second. So time the GPU.
+  if(avg<.0205){capped=false;if(fit===1||++calmFor<6)return}
+  calmFor=0;
+  const ms=Math.max(.5,cost());
+  if(avg>=.0205&&ms<13)capped=true;
+  const room=capped?22:13,want=Math.max(.45,Math.min(1,fit*Math.sqrt(room*.85/ms)));
+  if(ms>room||want>fit*1.12||(want===1&&ms<room*.85))fit=want;
+}
+
+
+/* ---------- the water: waves that fit a square of 4 metres a whole number of times ---------- */
+const waves=[[1,0,.011],[0,1,.010],[1,1,.0085],[-1,2,.0065],[2,1,.006],[-2,1,.0055],[1,3,.0048],[3,-1,.0046],[-3,2,.0040],[2,3,.0037],[4,1,.0030],[-1,4,.0029],[4,-3,.0019],[3,5,.0014]]
+  .map(([x,y,a],i)=>({x,y,a,p:i*2.4,v:.62*Math.sqrt(6.2832*Math.hypot(x,y)/4*9.8)*(i%2?1:-1)*.36}));
+const flow=new Float32Array(WAVES*4);
+function swell(dt){waves.forEach((w,i)=>{w.p=(w.p+w.v*dt*(calm?.4:1))%6.2831853;flow.set([w.x,w.y,w.a,w.p],i*4)})}
+swell(0);
+
+/* ---------- swimming ---------- */
+let q=30,x=0,xTo=0,u=0,base=0,rest=0,glide=0,held=false,owed=0,wheel=0,time=0,touched=false,idle=0;   // q: how far along; u: how fast, ahead is positive
+let light=0;                                                  // how far along the light is. In a glide it travels with the swimmer
+let look=LOOK,sway=0,breath=0,near=0;                         // near: 0 to 1, how close to the fastest
+let F=500;                                                    // points from the eye to the screen
+const at=e=>({x:e.clientX-w/2,y:h/2-(e.clientY+(iphone?scrollY:0))});
+// where on the floor a point of the screen looks. High up the floor is so far away that a finger's width is metres of it, so it stops short of that
+function under(y){const a=Math.max(.52,look+Math.atan2(-y,F));return DOWN/Math.tan(a)}
+let touches=[],before=0,beforeT=-1e9;
+cv.addEventListener('pointerdown',e=>{
+  if(e.button||touches.length>=8||touches.some(f=>f.id===e.pointerId))return;
+  try{cv.setPointerCapture(e.pointerId)}catch{}
+  const p=at(e),t=performance.now();
+  if(!touches.length){before=u;beforeT=t;owed=0;change(0)}
+  touches.push({id:e.pointerId,x:p.x,y:p.y,x0:p.x,y0:p.y,t,still:true,way:0,trail:[[t,0]],next:time+1.1});
+  held=true;touched=true;
+});
+// from now on it heads for this speed, and the difference melts away
+function change(v){rest=u-v;base=v}
+cv.addEventListener('pointermove',e=>{
+  const f=touches.find(f=>f.id===e.pointerId);if(!f)return;
+  const p=at(e),dz=under(f.y)-under(p.y),t=performance.now(),n=touches.length;
+  xTo=clamp(xTo-(p.x-f.x)/F*2.2/n,-1.4,1.4);
+  f.x=p.x;f.y=p.y;if(f.still&&Math.hypot(p.x-f.x0,p.y-f.y0)>10)f.still=false;
+  owed+=dz/n;f.way+=dz;f.trail.push([t,f.way]);while(f.trail.length>2&&t-f.trail[0][0]>90)f.trail.shift();
+});
+function lift(id,kind){
+  const f=touches.find(f=>f.id===id);if(!f)return;const t=performance.now();
+  touches=touches.filter(o=>o!==f);
+  if(kind==='pointerup'&&f.still&&t-f.t<380){ring(f.x,f.y,1);bloop(f.x/w*1.4,1)}
+  if(touches.length)return;
+  held=false;owed=0;
+  const [t0,w0]=f.trail[0],dt=(t-t0)/1000;let v=0;
+  if(kind==='pointerup'&&dt>.008&&dt<.17&&!f.still)v=(f.way-w0)/dt;
+  push(v,t-beforeT<700?before:0);
+}
+// a stroke: it always adds a share of what is still missing to the fastest, so ten hard ones end just where three do
+function push(v,had){const s=Math.sign(v)||1,go=had*s>0?Math.min(TOP,Math.abs(had)):0,k=1-Math.exp(-Math.abs(v)/EASY);
+  glide=v?s*(go+(TOP-go)*k):0;change(glide);if(k>.12){wake_=Math.min(1,wake_+k)}}
+for(const n of ['pointerup','pointercancel','lostpointercapture'])cv.addEventListener(n,e=>lift(e.pointerId,n));
+const letGo=()=>{for(const f of [...touches])lift(f.id,'cancel')};
+addEventListener('blur',letGo);
+for(const n of ['touchstart','touchmove'])cv.addEventListener(n,e=>{if(e.cancelable)e.preventDefault()},{passive:false});
+if(iphone)addEventListener('touchmove',e=>{if(e.cancelable)e.preventDefault()},{passive:false});
+addEventListener('wheel',e=>{if(e.cancelable)e.preventDefault();if(e.ctrlKey||held)return;touched=true;
+  wheel=clamp(wheel+e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?h:1)*.0045,-3,3)},{passive:false});
+addEventListener('gesturestart',e=>e.preventDefault(),{passive:false});
+addEventListener('contextmenu',e=>e.preventDefault());
+addEventListener('keydown',e=>{
+  if(e.metaKey||e.ctrlKey||e.altKey||(e.target.closest&&e.target.closest('button')&&(e.key===' '||e.key==='Enter')))return;
+  const k={ArrowDown:2,ArrowUp:-2,PageDown:5,PageUp:-5,' ':e.shiftKey?-5:5}[e.key];
+  if(k){e.preventDefault();touched=true;if(!held)push(k*(e.repeat?.4:1),u)}
+  else if(e.key==='Enter'&&!e.repeat){ring(0,-h*.12,1);bloop(0,1)}
+});
+
+/* ---------- rings and bubbles ---------- */
+let rings=[],bubbles=[],wake_=0,owe=0;
+function ring(x,y,a){rings.push({x,y,t:0,a:a*(calm?.5:1)});if(rings.length>RINGS)rings.shift()}
+// a bubble hangs in the water: x and y across the view, z ahead. The wake carries it along, so it is never swept past in a rush
+function bubble(o){if(bubbles.length<64)bubbles.push({x:rnd(-1.1,1.1),y:rnd(-1.5,-.5),z:rnd(1.2,3.4),r:.007+.021*Math.random()**2.6,p:Math.random()*9,t:0,life:rnd(4,8),...o})}
+function fizz(dt){
+  wake_*=Math.exp(-dt*.55);owe+=dt*((calm?.3:1.2)+9*wake_*near);
+  while(owe>1){owe--;if(Math.random()<wake_*near*2){const s=Math.random()<.5?-1:1;bubble({x:s*rnd(.22,.75),y:rnd(-.95,-.45),z:rnd(1.0,1.9)})}else bubble()}
+  for(const b of bubbles){
+    b.t+=dt;b.y+=dt*(.10+5*b.r)*(1+.25*Math.sin(b.t*1.7+b.p));b.x+=dt*.05*Math.sin(b.t*2.3+b.p);b.z-=dt*u*.16;
+    if(b.y>UP-.06||b.t>b.life||b.z<.5||b.z>6)b.gone=1;
+  }
+  bubbles=bubbles.filter(b=>!b.gone);
+  for(const r of rings)r.t+=dt;rings=rings.filter(r=>r.t<3.6);
+  for(const f of touches)if(f.still&&time>f.next){f.next=time+1.7;ring(f.x,f.y,.75);if(f.t)bloop(f.x/w*1.4,.45)}   // a finger that rests keeps sending them
+}
+
+/* ---------- sound: a quiet, roomy hush, the rush of a glide, bubbles, and now and then a note ---------- */
+/* Sound is on by default, but browsers hold audio back until the first real touch, click or key, and iPhones can
+   take it away again (a call, another app, the lock screen). `on` is the setting, which the button shows;
+   live() is what the audio is really doing. */
+let ac,out,wet,pool=null,on=true,starting=null;
+const live=()=>!!(on&&ac&&ac.state==='running'),nap=ms=>new Promise(f=>setTimeout(f,ms));
+// a wipe may not count as a touch that lets sound start. Then the button says so, and a tap on it, or anywhere, starts it
+let tried=false;
+const paint=()=>$('sound').setAttribute('aria-pressed',on&&(live()||!tried||!!starting));
+// 'playback' lets sound through the iPhone silent switch, where Safari supports it, but can pause other music.
+// So it is only used once someone turns sound back on with the button, never by default
+function session(type){try{if(navigator.audioSession)navigator.audioSession.type=type}catch{}}
+function resume(){try{const r=ac.resume();if(r)r.catch(()=>{})}catch{}}
+function drop(c){if(ac===c)ac=pool=null;try{c.close().catch(()=>{})}catch{}}
+
+function build(){
+  const A=self.AudioContext||self.webkitAudioContext;if(!A)return false;
+  const me=ac=new A({latencyHint:'interactive'}),n=ac.sampleRate,N=k=>ac['create'+k]();   // first of all, while the tap still counts
+  me.onstatechange=()=>{if(me===ac){wake();paint()}};
+  resume();
+  const G=v=>{const g=N('Gain');g.gain.value=v;return g},Fl=(type,f,Q)=>{const b=N('BiquadFilter');b.type=type;b.frequency.value=f;if(Q)b.Q.value=Q;return b},chain=(...a)=>a.reduce((p,c)=>(p.connect(c),c));
+  const comp=N('DynamicsCompressor');comp.threshold.value=-20;comp.ratio.value=8;comp.attack.value=.02;comp.release.value=.4;comp.connect(ac.destination);
+  out=G(0);out.connect(comp);out.gain.setValueAtTime(0,ac.currentTime);out.gain.setTargetAtTime(.9,ac.currentTime+.02,.5);
+  // the hall, heard from under water: long, dark and close. Safari only takes it at the rate the phone itself runs at
+  const ir=ac.createBuffer(2,Math.floor(n*3),n);
+  for(let c=0;c<2;c++){const d=ir.getChannelData(c);let a=0,b=0;for(let i=0;i<d.length;i++){const t=i/n,k=.05+.22*Math.exp(-t*2);a+=(Math.random()*2-1-a)*k;b+=(a-b)*k*1.4;d[i]=b*Math.exp(-t*1.9)*Math.min(1,t/.05)}}
+  const rv=N('Convolver');rv.buffer=ir;wet=G(.8);chain(wet,rv,out);
+  // seven seconds of soft noise that meets its own beginning
+  const len=Math.floor(n*7),f=Math.floor(n*.5),nb=ac.createBuffer(2,len,n);
+  for(let c=0;c<2;c++){const d=nb.getChannelData(c),x=new Float32Array(len+f);let a=0,b=0;for(let i=0;i<x.length;i++){a+=(Math.random()*2-1-a)*.35;b+=(a-b)*.004;x[i]=(a-b)*.8}
+    for(let i=0;i<len;i++)d[i]=i<f?x[i]*Math.sqrt(i/f)+x[len+i]*Math.sqrt(1-i/f):x[i]}
+  const src=()=>{const s=N('BufferSource');s.buffer=nb;s.loop=true;s.start(0,Math.random()*6);return s};
+  const hush=G(.10),hf=Fl('lowpass',420,.3),low=G(.16);chain(src(),Fl('highpass',50),hf,hush,out);hush.connect(wet);
+  const rf=Fl('bandpass',480,.55),rl=Fl('lowpass',700,.3),rl2=Fl('lowpass',480,.3),rg=G(0),pan=ac.createStereoPanner?N('StereoPanner'):G(1);chain(src(),rf,rl,rl2,rg,pan,out);const far=G(.5);chain(pan,far,wet);
+  pool={hush,hf,rf,rg,rl,pan};
+  return true;
+}
+// turn sound on from the button. Resolves true once the audio clock is really moving
+function start(){
+  on=true;session('playback');paint();
+  if(starting){if(ac)resume();return starting}
+  return starting=(async()=>{
+    try{
+      if(!ac&&!build())return false;
+      const c=ac,from=c.currentTime;resume();
+      for(const end=performance.now()+2500;performance.now()<end;await nap(25)){
+        if(!on||c!==ac)return false;
+        if(c.state==='running'&&c.currentTime>from)return true;
+      }
+      drop(c);                                // stuck: the next touch gets a fresh one
+    }catch(e){console.error(e);if(ac)drop(ac)}
+    return false;
+  })().finally(()=>{starting=null;tried=true;paint()});
+}
+function stop(){on=false;if(ac)ac.suspend().catch(()=>{});session('auto');paint()}
+$('sound').onclick=()=>{if(on&&(live()||!tried))stop();else start()};
+// start audio on a touch, or bring it back after it was taken away. Only a real gesture may create it
+const GESTURES=['touchend','mousedown','click','keydown'];
+function wake(e){
+  if(!on||starting||document.hidden||(e&&e.target.closest&&e.target.closest('#sound')))return;
+  try{if(!ac&&!(e&&GESTURES.includes(e.type)&&build()))return}catch(e){console.error(e);return}
+  if(ac.state==='running')return;resume();
+  if(e&&GESTURES.includes(e.type)){const c=ac;setTimeout(()=>{   // still nothing: say so, and let the next touch make a fresh one
+    if(c!==ac||!on||starting||document.hidden||c.state==='running')return;tried=true;drop(c);paint()},900)}
+}
+for(const n of GESTURES)addEventListener(n,wake,true);
+// coming back from another app: Safari can report "running" while the clock stands still
+async function back(){
+  if(!on)return;
+  wake();const c=ac;await nap(700);
+  if(!c||c!==ac||c.state!=='running'||document.hidden)return;
+  const t=c.currentTime;await nap(300);
+  if(c===ac&&c.state==='running'&&!document.hidden&&c.currentTime===t)drop(c);
+}
+
+function tone(f,a,rise,len,side,to=1,wetness=1){
+  if(!live()||!pool)return;const t=ac.currentTime+.01,o=ac.createOscillator(),e=ac.createGain(),p=ac.createStereoPanner?ac.createStereoPanner():ac.createGain(),z=ac.createGain();if(p.pan)p.pan.value=clamp(side,-.7,.7);
+  o.frequency.setValueAtTime(f,t);if(to!==1)o.frequency.exponentialRampToValueAtTime(f*to,t+len*.6);
+  e.gain.setValueAtTime(0,t);e.gain.linearRampToValueAtTime(a,t+rise);e.gain.setTargetAtTime(0,t+rise,len/4);z.gain.value=wetness;
+  o.connect(e);e.connect(p);p.connect(out);p.connect(z);z.connect(wet);o.start(t);o.stop(t+rise+len*1.6);
+}
+const bloop=(side,a)=>{tone(rnd(120,140),.10*a,.026,.34,side,1.55,1.2);tone(rnd(235,265),.030*a,.03,.20,side,1.6,1.4)};   // a fingertip through the water
+let nextPop=2,nextNote=5,lastNote_=0;const SCALE=[293.66,329.63,369.99,440,493.88,587.33,659.26];
+function listen(dt){
+  if(!live()||!pool)return;const t=ac.currentTime,go=1-Math.exp(-Math.abs(u)*1.1),b=.5+.5*Math.sin(breath);
+  pool.hush.gain.setTargetAtTime(.23+.07*b,t,.5);pool.hf.frequency.setTargetAtTime(240+60*b+50*go,t,.6);
+  pool.rg.gain.setTargetAtTime(.50*go*go*(.85+.15*b),t,.35);pool.rf.frequency.setTargetAtTime(180+80*go,t,.6);pool.rl.frequency.setTargetAtTime(270+130*go,t,.6);
+  if(pool.pan.pan)pool.pan.pan.setTargetAtTime(clamp(x*.3,-.35,.35),t,.4);
+  if((nextPop-=dt*(.35+2.6*wake_*near+.5*near))<0){nextPop=rnd(.25,1.5);const f=rnd(165,330);tone(f,rnd(.012,.024),.024,rnd(.08,.16),rnd(-.6,.6),rnd(1.2,1.45),1.4);if(Math.random()<.35)setTimeout(()=>tone(f*1.18,.013,.024,.11,rnd(-.6,.6),1.4,1.5),rnd(60,150))}
+  if((nextNote-=dt*(.55+.6*near))<0){nextNote=rnd(3.2,6.5);let i;do i=Math.floor(Math.random()*SCALE.length);while(i===lastNote_);lastNote_=i;const s=rnd(-.5,.5);tone(SCALE[i]*.375,.046,.5,3.2,s,1,1.5);tone(SCALE[i]*.751,.012,.35,1.6,s,1,1.7)}
+}
+
+/* ---------- one frame ---------- */
+function frame(dt){
+  time+=dt;swell(dt);
+  // a finger moves the pool under it. Beyond an ordinary swipe the water starts to slip, so even a wild one stays smooth
+  if(held){
+    const m=owed*(1-Math.exp(-dt*20)),v=m/dt,s=SLIP*Math.tanh(v/SLIP);owed-=m;if(Math.abs(v)>SLIP)owed*=Math.exp(-dt*8);base=s;
+  }else{
+    if(wheel){const m=wheel*(1-Math.exp(-dt*3.2));wheel-=m;const v=TOP*Math.tanh(m/dt/TOP);if(Math.abs(v)>Math.abs(glide)*.98||v*glide<0){const g=glide+(v-glide)*(1-Math.exp(-dt*5));glide=g}if(Math.abs(wheel)<.003)wheel=0}
+    const a=Math.abs(glide),slow=dt*(THICK[0]*a*a+THICK[1]*a+THICK[2]);glide=Math.sign(glide)*Math.max(0,a-slow);
+    base=glide+DRIFT*(1-smooth(.05,.5,Math.abs(glide)))*(1+.5*Math.sin(breath));
+  }
+  rest*=Math.exp(-dt*SOFT);u=clamp(base+rest,-SLIP,SLIP);q+=u*dt;
+  light=(light+CARRY*Math.tanh(u/CARRY)*dt+1200)%1200;
+  if(q>1200)q-=1200;if(q<0)q+=1200;                           // everything repeats within that
+  if(!held)xTo*=Math.exp(-dt*.35);x+=(xTo-x)*(1-Math.exp(-dt*(held?9:3)));
+  near+=(clamp(Math.abs(u)/TOP,0,1)-near)*(1-Math.exp(-dt*2.2));
+  // the slow roll and rise of someone breathing. It gets longer, not stronger, in a glide
+  breath+=dt*.72;sway=calm?0:1;look=LOOK+(calm?0:.012*Math.sin(breath*.5+1)-.030*near);
+  fizz(dt);listen(dt);
+  idle=held||Math.abs(u)>.4||rings.length?0:idle+dt;
+}
+const rip=new Float32Array(RINGS*4),flat=new Float32Array(4*64);
+function draw(){
+  gl.disable(gl.BLEND);gl.bindVertexArray(vao0);gl.activeTexture(gl.TEXTURE0);
+  let {p,u:v}=prog.wave;gl.useProgram(p);gl.bindFramebuffer(gl.FRAMEBUFFER,fbs.wave);gl.viewport(0,0,256,256);gl.uniform4fv(v['Wv[0]'],flow);gl.uniform1f(v.N,256);gl.drawArrays(gl.TRIANGLES,0,3);
+  ({p,u:v}=prog.net);gl.useProgram(p);gl.bindFramebuffer(gl.FRAMEBUFFER,fbs.net);gl.viewport(0,0,NET,NET);gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);gl.uniform4fv(v['Wv[0]'],flow);gl.uniform1f(v.Bend,BEND);gl.uniform1f(v.N,NET);gl.drawArrays(gl.TRIANGLES,0,GRID*GRID*6);gl.disable(gl.BLEND);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+  [tex.net,tex.wave,tex.mist].forEach((t,i)=>{gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,t);if(i<2)gl.generateMipmap(gl.TEXTURE_2D)});
+  const wide=w/h,half=mixn(.92,.66,smooth(.6,1.5,wide)),roll=sway*(.020*Math.sin(breath*.5)+.010*Math.sin(breath*.31))+x*.02,X=x+sway*.05*Math.sin(breath*.5+.6);F=h/2/half;
+  ({p,u:v}=prog.view);gl.useProgram(p);gl.viewport(0,0,cv.width,cv.height);
+  gl.uniform1i(v.Net,0);gl.uniform1i(v.Wave,1);gl.uniform1i(v.Mist,2);gl.uniform2f(v.R,w,h);gl.uniform1f(v.Px,w/cv.width);gl.uniform3f(v.Lens,lens[0]-w/2,h/2-lens[1],lens[2]);
+  gl.uniform1f(v.F,F);gl.uniform1f(v.Q,q);gl.uniform1f(v.X,X);gl.uniform1f(v.Ql,light);gl.uniform1f(v.Fast,.62*smooth(.8,3.2,Math.abs(u)));gl.uniform1f(v.Blur,Math.min(1.4,Math.abs(u)*SMEAR));gl.uniform1f(v.Go,near);
+  gl.uniform4f(v.Tilt,Math.sin(look),Math.cos(look),Math.sin(roll),Math.cos(roll));
+  rip.fill(0);rings.forEach((r,i)=>rip.set([r.x,r.y,r.t,r.a*smooth(0,.12,r.t)*(1-smooth(.6,3.6,r.t))],i*4));gl.uniform4fv(v['Rip[0]'],rip);
+  gl.drawArrays(gl.TRIANGLES,0,3);
+  let n=0;const s=Math.sin(look),c=Math.cos(look);
+  for(const b of bubbles){const Y=b.y,z=b.z*c-Y*s,y=Y*c+b.z*s,r=b.r*F/z;if(z<.35||r<.5)continue;flat.set([b.x*F/z,y*F/z,Math.min(r,15),smooth(0,.7,b.t)*(1-smooth(b.life-1.2,b.life,b.t))*smooth(.5,.95,b.z)*Math.exp(-b.z*.18)],n++*4)}
+  if(n){
+    ({p,u:v}=prog.bubble);gl.useProgram(p);gl.uniform2f(v.R,w,h);gl.uniform1f(v.Px,w/cv.width);gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ZERO,gl.ONE);
+    gl.bindVertexArray(bubV);gl.bindBuffer(gl.ARRAY_BUFFER,bubB);gl.bufferData(gl.ARRAY_BUFFER,flat.subarray(0,n*4),gl.DYNAMIC_DRAW);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,n);gl.bindVertexArray(null);
+  }
+}
+const BEND=1.15;                                               // how strongly the waves gather the light
+let last=0,skip=false;
+function loop(t){
+  requestAnimationFrame(loop);
+  const real=(t-last)/1000;if(!ok||!w||real<=0){last=t;return}
+  if(calm&&idle>10&&(skip=!skip))return;                      // nobody is touching it: half the frames will do
+  last=t;frame(Math.min(real,.05));useScale(fit);draw();
+  if(real<.6&&++count>0){sum+=real;if(count>=30||(count>4&&sum>.8)){judge(sum/count);sum=count=0}}
+}
+if(gl){
+  try{
+    if(iphone){history.scrollRestoration='manual';for(const n of ['resize','orientationchange','pageshow','load'])addEventListener(n,bleed);addEventListener('scroll',hold)}
+    bleed();setup();size();addEventListener('resize',size);
+    const ro=new ResizeObserver(size);ro.observe(cv);
+    cv.addEventListener('webglcontextlost',e=>{e.preventDefault();ok=false});
+    cv.addEventListener('webglcontextrestored',()=>setup());
+    document.addEventListener('visibilitychange',()=>{if(document.hidden){letGo();if(ac)ac.suspend().catch(()=>{})}else back()});
+    addEventListener('pageshow',back);addEventListener('focus',wake);
+    requestAnimationFrame(loop);
+  }catch(e){console.error(e);$('fail').hidden=false}
+}else $('fail').hidden=false;
+}
+</script>
+</body></html>
