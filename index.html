@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-title" content="endless nothing">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <style>
-:root{color-scheme:dark}
+:root{color-scheme:dark;--right:calc(14px + env(safe-area-inset-right,0px));--bottom:calc(14px + env(safe-area-inset-bottom,0px))}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none;background:#87949b;transition:background 1.2s;color:#fff;font:16px/1.5 system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 html.open,.open body{background:var(--top,#7c2a3e)}
@@ -27,9 +27,18 @@ html.bleed,.bleed body{height:auto;overflow:visible}
 .tab{--right:34px}                                            /* right above Safari's tabs button */
 .home{--right:max(28px,calc(14px + env(safe-area-inset-right,0px)));--bottom:28px}   /* the same gap both ways, following the screen's round corner */
 /* glass, like Safari's own buttons: the shader bends the picture under it (lens), this softens it and adds the lit rim */
-.glass{position:fixed;right:var(--right,calc(14px + env(safe-area-inset-right,0px)));bottom:var(--bottom,calc(14px + env(safe-area-inset-bottom,0px)));width:48px;height:48px;padding:0;border:0;border-radius:50%;background:rgba(60,34,34,.13);-webkit-backdrop-filter:blur(1px) contrast(.6) brightness(.93) saturate(1.7);backdrop-filter:blur(1px) contrast(.6) brightness(.93) saturate(1.7);box-shadow:0 0 0 .5px rgba(0,0,0,.22),0 2px 10px rgba(0,0,0,.08),inset 0 0 0 .7px rgba(255,232,226,.2),inset 0 1px .5px rgba(255,236,230,.24),inset 0 -1px .5px rgba(255,236,230,.2);color:#fff;display:grid;place-items:center;transition:transform .35s cubic-bezier(.3,1.7,.5,1);cursor:pointer;touch-action:manipulation}
+.glass{position:fixed;right:var(--right);bottom:var(--bottom);width:48px;height:48px;padding:0;border:0;border-radius:50%;background:rgba(60,34,34,.13);-webkit-backdrop-filter:blur(1px) contrast(.6) brightness(.93) saturate(1.7);backdrop-filter:blur(1px) contrast(.6) brightness(.93) saturate(1.7);box-shadow:0 0 0 .5px rgba(0,0,0,.22),0 2px 10px rgba(0,0,0,.08),inset 0 0 0 .7px rgba(255,232,226,.2),inset 0 1px .5px rgba(255,236,230,.24),inset 0 -1px .5px rgba(255,236,230,.2);color:#fff;display:grid;place-items:center;transition:transform .35s cubic-bezier(.3,1.7,.5,1);cursor:pointer;touch-action:manipulation}
 .glass:active{transform:scale(1.1)}
 #notes{margin-right:60px}
+/* the height slider: a tall pill of the same glass, waiting off the right edge until someone swipes it in. Its box only hides it while it is away */
+#side{position:fixed;right:0;bottom:calc(var(--bottom) + 48px);width:calc(var(--right) + 64px);height:calc(var(--tall) + 24px);--tall:min(272px,calc(100svh - 2*var(--bottom) - 72px));overflow:hidden;pointer-events:none}
+#height{position:absolute;bottom:12px;height:var(--tall);border-radius:24px;pointer-events:auto;touch-action:none;cursor:ns-resize;display:block;-webkit-backdrop-filter:blur(5px) contrast(.7) brightness(.95) saturate(1.6);backdrop-filter:blur(5px) contrast(.7) brightness(.95) saturate(1.6);transform:none;transition:transform .5s cubic-bezier(.25,1.25,.4,1),visibility 0s}
+#side:not(.open) #height{transform:translateX(calc(100% + var(--right) + 14px));visibility:hidden;transition:transform .35s cubic-bezier(.3,.6,.4,1),visibility 0s .35s}
+#side #height.drag{visibility:visible;transition:none}
+#height svg{position:absolute;left:12px;width:24px;height:24px;stroke-width:1.9;pointer-events:none}
+#height .most{top:12px}#height .least{bottom:12px}
+#height i{position:absolute;left:8px;width:32px;height:32px;bottom:calc(44px + (100% - 120px)*var(--v,0));border-radius:50%;background:rgba(255,248,245,.62);box-shadow:0 1px 5px rgba(0,0,0,.2),inset 0 1px 1px rgba(255,255,255,.7),inset 0 -2px 4px rgba(120,80,80,.18);pointer-events:none}
+#height::before{content:'';position:absolute;left:23px;width:2px;top:46px;bottom:46px;border-radius:1px;background:rgba(255,240,235,.3)}
 #notes svg{transition:opacity .25s}
 #sound[aria-pressed=false]~#notes svg{opacity:.45}             /* nothing to hear while sound is off */
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.glass{background:rgba(40,20,22,.42)}}
@@ -39,12 +48,13 @@ html.bleed,.bleed body{height:auto;overflow:visible}
 .hide{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 #fail{position:fixed;inset:0;display:grid;place-items:center;padding:32px;text-align:center}
 #fail[hidden]{display:none}
-@media (prefers-reduced-motion:reduce){.glass{transition:none}.glass:active{transform:none}}
+@media (prefers-reduced-motion:reduce){.glass{transition:none}.glass:active{transform:none}#height,#side:not(.open) #height{transition:none}}
 </style></head><body>
 <h1 class="hide">Endless nothing</h1>
 <canvas id="c" tabindex="0" role="img" aria-label="A sheet of bubble wrap. Tap a bubble, or press space, to pop it."></canvas>
 <button id="sound" class="glass" type="button" aria-pressed="true" aria-label="Sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.500 9.500z"/><path class="yes" d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11"/><path class="no" d="m16 9.500 5 5m0-5-5 5"/></svg></button>
 <button id="notes" class="glass" type="button" aria-pressed="true" aria-label="Musical notes"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="9.300" cy="17.300" rx="2.900" ry="2.400" transform="rotate(-18 9.300 17.300)"/><path d="M12.100 16.600V4.500c.4 3.300 5.200 3.900 5.200 8 0 1-.3 1.900-.8 2.700"/><path class="no" d="m4.500 5 15 15"/></svg></button>
+<div id="side"><div id="height" class="glass" role="slider" tabindex="0" aria-orientation="vertical" aria-label="Height of the rolls" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><svg class="most" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3.500" width="16" height="17" rx="5.500"/></svg><i></i><svg class="least" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="9" width="16" height="6.500" rx="3.250"/></svg></div></div>
 <label id="buzz" class="hide" aria-hidden="true"><input type="checkbox" switch tabindex="-1"></label>
 <p id="fail" hidden>This needs WebGL, which is turned off or missing in this browser.</p>
 
@@ -161,8 +171,9 @@ float lay(vec2 p,out vec2 dv,out float c){
   }
   c=v+B;
   float a=.36*smoothstep(.2,.9,sin(c*TAU/160.-1.3));   // changes so slowly that its own slope is left out
-  dv.x+=a*cos(p.x/27.)/27.;
-  return v+a*sin(p.x/27.);
+  float wl=G*.4;                                       // the waves along a roll grow with it
+  dv.x+=a*cos(p.x/wl)/wl;
+  return v+a*sin(p.x/wl);
 }
 // The plastic look, on the very same shapes. l is a place in the bubble, in rolls from its middle; o the bubble's own number
 float weld(vec2 l,float cw,float b,float s){
@@ -444,7 +455,18 @@ function bleed(){
 }
 function hold(){if(iphone&&Math.abs(scrollY-over)>.5)scrollTo(0,over)}
 let vis=1;                                                    // the sound button steps back while things move: 1 there, 0 almost gone
-let lens=[[0,0,0],[0,0,0]];                                   // where the sound and note buttons are, for the shaders
+let lens=[[0,0,0],[0,0,0]];                                   // where the two buttons are, for the shaders
+// The height of the rolls, set with the hidden slider; `tallest` is the share of the screen
+// one roll can reach. The rolls follow on a light spring, so a quick slide carries them a little too far and a slow one does not.
+const STRETCH={tallest:.36,pull:230,drag:18};
+let G0=64,setTo=0,ext=0,extV=0;                     // height at the start; the slider, 0 to 1; stretch now, as a logarithm, and its speed
+const wanted=()=>setTo*Math.log(Math.max(1,STRETCH.tallest*(tall||h)/G0));
+function extend(dt){
+  const to=wanted();if(ext===to&&!extV)return;
+  extV+=(STRETCH.pull*(to-ext)-(calm?31:STRETCH.drag)*extV)*dt;ext+=extV*dt;
+  if(Math.abs(to-ext)<.0004&&Math.abs(extV)<.004){ext=to;extV=0}
+  G=G0*Math.exp(ext);
+}
 let w=0,h=0,G=64,full=[1,1],dirty=true;
 // Resolution is the screen's own. `fit` is the share of it used while moving, and only drops when the GPU
 // itself is measured to be too slow; a still picture is always drawn at full resolution.
@@ -452,7 +474,7 @@ let fit=1,capped=false,sum=0,count=-20,calmFor=0;
 function size(e){
   const b=cv.getBoundingClientRect(),d=devicePixelRatio||1,x=e&&e.devicePixelContentBoxSize&&e.devicePixelContentBoxSize[0];
   w=b.width;h=b.height;if(!w||!h)return;
-  G=Math.max(54,Math.min(84,(tall||h)/12.5));
+  G0=Math.max(54,Math.min(84,(tall||h)/12.5));if(!extV)ext=wanted();G=G0*Math.exp(ext);
   full=[Math.round(w*d),Math.round(h*d)];
   lens=['sound','notes'].map(n=>{const s=$(n),t=s.getBoundingClientRect();return [t.left+t.width/2-b.left-w/2,t.top+t.height/2-b.top-h/2,s.offsetWidth/2]});
   if(x&&Math.abs(x.inlineSize-w*d)<2&&Math.abs(x.blockSize-h*d)<2)full=[x.inlineSize,x.blockSize];   // exact, where it can be trusted
@@ -553,6 +575,66 @@ $('notes').onclick=()=>{
   tune=!tune;$('notes').setAttribute('aria-pressed',tune);
   if(live())pluck(8,ac.currentTime+.02,.2,0);
 };
+
+/* ---------- the height slider ---------- */
+/* Nothing on the page points to it: it is there to be found. Swiping in from the right, about where it waits, pulls it out;
+   swiping it back to the right puts it away. The rolls keep the height it was left at. */
+const bar=$('height'),side=$('side');
+function setHeight(v){
+  setTo=Math.max(0,Math.min(1,v));
+  bar.style.setProperty('--v',setTo);bar.setAttribute('aria-valuenow',Math.round(setTo*100));
+}
+const opened=()=>side.classList.contains('open'),away=()=>side.clientWidth-bar.offsetLeft+14;   // how far off it waits
+function showBar(on){if(on!==opened())buzz(8);side.classList.toggle('open',on);if(!on)bar.blur()}
+let pulled=null;                                              // the finger moving the slider in or out
+function pullBar(e){pulled={id:e.pointerId,x0:e.clientX,from:opened()?0:away(),x:0,last:e.clientX,t:performance.now(),v:0};bar.classList.add('drag');moveBar(e)}
+function moveBar(e){
+  const p=pulled,t=performance.now(),x=p.from+e.clientX-p.x0;
+  if(t-p.t>4){p.v+=((e.clientX-p.last)/(t-p.t)-p.v)*.6;p.last=e.clientX;p.t=t}
+  p.x=x<0?-14*Math.tanh(-x/60):Math.min(x,away());            // it gives a little past its place
+  bar.style.transform=`translateX(${p.x}px)`;
+}
+function dropBar(kind){
+  const p=pulled;pulled=null;if(performance.now()-p.t>90)p.v=0;
+  // where a flick is heading counts more than where it was let go
+  const on=kind==='pointerup'?p.x+p.v*160<away()*(p.from?.6:.35):!p.from;
+  bar.classList.remove('drag');bar.style.transform='';showBar(on);
+}
+// is this touch, on the rolls, at the edge where the slider waits?
+function byBar(e){
+  const b=bar.getBoundingClientRect(),in_=innerWidth-e.clientX;
+  return !opened()&&!pulled&&in_<away()+20&&e.clientY>b.top-50&&e.clientY<b.bottom+20;
+}
+let grab=null;                                                // the finger on the slider, and how far from the knob's middle it took hold
+const along=e=>{const b=bar.getBoundingClientRect();return (b.bottom-60-e.clientY)/Math.max(1,b.height-120)};
+bar.addEventListener('pointerdown',e=>{
+  if(grab||pulled||!opened()||(e.pointerType==='mouse'&&e.button))return;
+  const len=bar.offsetHeight-120,off=(along(e)-setTo)*len;
+  grab={id:e.pointerId,x:e.clientX,y:e.clientY,on:false,off:Math.abs(off)<26?off/len:0};
+  try{bar.setPointerCapture(e.pointerId)}catch{}
+});
+bar.addEventListener('pointermove',e=>{
+  if(pulled&&e.pointerId===pulled.id)return moveBar(e);
+  if(!grab||e.pointerId!==grab.id)return;
+  if(!grab.on){                                               // up or down sets the height, sideways puts it away
+    const dx=Math.abs(e.clientX-grab.x),dy=Math.abs(e.clientY-grab.y);if(Math.max(dx,dy)<5)return;
+    if(dx>dy){grab=null;return pullBar(e)}
+    grab.on=true;
+  }
+  setHeight(along(e)-grab.off);
+});
+for(const n of ['pointerup','pointercancel','lostpointercapture'])bar.addEventListener(n,e=>{
+  if(pulled&&e.pointerId===pulled.id)return dropBar(n);
+  if(!grab||e.pointerId!==grab.id)return;
+  if(!grab.on&&n==='pointerup')setHeight(along(e)-grab.off);   // a tap jumps there
+  grab=null;
+});
+for(const n of ['touchstart','touchmove'])bar.addEventListener(n,e=>{if(e.cancelable)e.preventDefault()},{passive:false});
+bar.addEventListener('keydown',e=>{
+  if(e.key==='Escape')return showBar(false);
+  const v={ArrowUp:setTo+.05,ArrowRight:setTo+.05,ArrowDown:setTo-.05,ArrowLeft:setTo-.05,PageUp:setTo+.2,PageDown:setTo-.2,Home:0,End:1}[e.key];
+  if(v!==undefined){e.preventDefault();setHeight(v)}
+});
 // start audio on a touch, or bring it back after it was taken away. Only a real gesture may create it
 const GESTURES=['touchend','mousedown','click','keydown'];
 function wake(e){
@@ -724,14 +806,15 @@ const at=e=>({x:e.clientX-w/2,y:e.clientY+(iphone?scrollY:0)-h/2});
 const roll=y=>{const Q=h*.565;return Q*Math.asin(Math.max(-.97,Math.min(.97,y/Q)))/G};
 const ripple=(x,y,a)=>{if(calm)a*=.3;rip[ri=(ri+1)%3]=[x,y,0,a]};
 // every wave on the drum right now: x, y, radius, strength. The last one runs ahead of a change of look
-const waves=()=>[...rip.map(([x,y,age,a])=>[x,y,age*560,a*Math.exp(-age*2.4)]),swap&&!calm?[swap.x,swap.y,reach(swap.t),.14]:[0,0,0,0]];
+// Their strength is in rolls, so it shrinks as the rolls grow, or they would fold over
+const waves=()=>[...rip.map(([x,y,age,a])=>[x,y,age*560,a*G0/G*Math.exp(-age*2.4)]),swap&&!calm?[swap.x,swap.y,reach(swap.t),.14*G0/G]:[0,0,0,0]];
 // where a point on the glass lands on the drum: lay() from the shader, in script. Keep the two in step
 const smooth=(a,b,x)=>{x=Math.max(0,Math.min(1,(x-a)/(b-a)));return x*x*(3-2*x)};
 function lay(x,y){
   const Q=h*.565,dx=x-T.x,wd=Math.min(Math.max(w*.42,150),420);
   let v=Q*Math.asin(Math.max(-.995,Math.min(.995,y/Q)))/G+shown-shear*(1-Math.exp(-dx*dx/(wd*wd)));
   for(const [rx,ry,far,a] of waves()){const q=Math.hypot(x-rx,y-ry)-far;v+=a*Math.sin(q/30)*Math.exp(-q*q/8000)}
-  return v+.36*smooth(.2,.9,Math.sin(mod(v,960)*TAU/160-1.3))*Math.sin(x/27);
+  return v+.36*smooth(.2,.9,Math.sin(mod(v,960)*TAU/160-1.3))*Math.sin(x/(G*.4));
 }
 const bell=(x,c,iw)=>Math.exp(-(((x-c)*iw)**2));
 const shift=(s,e)=>{const k=e-s.n;return k<.5?s.a*Math.max(0,1+k/s.up):s.b*Math.max(0,1-(k-1)/s.dn)};
@@ -754,7 +837,7 @@ function popAt(f,side){
   if(k<-32||k>31)return;
   const i=id*64+k+32;
   if(pops[i]){crinkle(side);buzz(4);return}
-  pops[i]=1;popping.push({i,p:0});burst(side,bub?f.cw:5);buzz(14);
+  pops[i]=1;popping.push({i,p:0});burst(side,Math.min(6,(bub?f.cw:5)*(G/G0)**.7));buzz(14);
   if(!calm)ripple(f.x,f.y,bub?.16:.24);
 }
 function deflate(dt){
@@ -866,7 +949,7 @@ cv.addEventListener('pointerdown',e=>{
   try{cv.setPointerCapture(e.pointerId)}catch{}
   const now=performance.now(),p=at(e),hit=Math.min(1,Math.abs(vel)/25),y=roll(p.y);
   if(touches.length>=8)touches.splice(touches.findIndex(f=>!f.down),1);
-  touches.push({id:e.pointerId,down:true,...place(p.x,p.y),x:p.x,y:p.y,x0:p.x,y0:p.y,ly:y,t:now,still:Math.abs(vel)<4,trail:[[now,y]],
+  touches.push({id:e.pointerId,down:true,...place(p.x,p.y),x:p.x,y:p.y,x0:p.x,y0:p.y,ly:y,t:now,still:Math.abs(vel)<4,trail:[[now,y]],edge:!down.length&&byBar(e),
     p:0,pv:calm?0:11,r:0,d:0,dv:0,u:0,uv:0,up:2,dn:2});
   if(!down.length){
     before=vel;beforeT=now;shearV-=vel*.28;vel=0;wheel=0;
@@ -877,9 +960,15 @@ cv.addEventListener('pointerdown',e=>{
   pairUp();pat(.12+.3*hit);buzz(8+hit*14);
 });
 cv.addEventListener('pointermove',e=>{
+  if(pulled&&e.pointerId===pulled.id)return moveBar(e);
   if(sealed()){const p=at(e);if(e.pointerId===wrap.id&&Math.hypot(p.x-wrap.x0,p.y-wrap.y0)>12)wrap.id=null;return}
   const f=touches.find(f=>f.down&&f.id===e.pointerId);if(!f)return;
   const p=at(e),y=roll(p.y),dy=y-f.ly,t=performance.now();
+  if(f.edge){                                                 // it may be reaching for the hidden slider
+    const dx=f.x0-p.x,up=Math.abs(p.y-f.y0);
+    if(fingers().length>1||up>14||dx<-14)f.edge=false;
+    else if(dx>10&&dx>1.5*up){lift(f.id,'cancel');return pullBar(e)}
+  }
   f.x=p.x;f.y=p.y;f.ly=y;f.trail.push([t,y]);while(f.trail.length>2&&t-f.trail[0][0]>90)f.trail.shift();
   if(Math.hypot(p.x-f.x0,p.y-f.y0)>10){f.still=false;glide=null}
   // what the fingers do together scrolls; what each does on its own pulls at its roll
@@ -913,7 +1002,7 @@ function lift(id,kind){
   if(Math.abs(v)>4&&v*before>0&&now-beforeT<420)v+=before*.75;   // repeated flicks build up
   vel=Math.max(-75,Math.min(75,v));
 }
-for(const n of ['pointerup','pointercancel','lostpointercapture'])cv.addEventListener(n,e=>lift(e.pointerId,n));
+for(const n of ['pointerup','pointercancel','lostpointercapture'])cv.addEventListener(n,e=>{if(pulled&&e.pointerId===pulled.id)dropBar(n);else lift(e.pointerId,n)});
 const letGo=()=>{if(sealed())wrap.id=null;fingers().forEach(f=>lift(f.id,'cancel'))};
 addEventListener('blur',letGo);
 // springs for every touch and pair, d seconds at a time
@@ -994,7 +1083,8 @@ function feel(dt){
     g.id=f.n;g.side=f.x/(w||1);
   }
   g.rate+=(rate-g.rate)*ease;g.mode=mode;g.count=n;
-  strainSound(g.id,g.strain,mode?g.rate:0,g.side);
+  if(!mode&&Math.abs(extV)>.02)strainSound(Math.floor(q),ext*.6,extV*.35,.3);   // the slider stretches the material too
+  else strainSound(g.id,g.strain,mode?g.rate:0,g.side);
 }
 for(const n of ['touchstart','touchmove'])cv.addEventListener(n,e=>{if(e.cancelable)e.preventDefault()},{passive:false});
 addEventListener('gesturestart',e=>{e.preventDefault();pad.done=false},{passive:false});
@@ -1014,8 +1104,10 @@ cv.addEventListener('wheel',e=>{
 cv.addEventListener('mousemove',e=>{if(!held)aim.x=at(e).x});
 addEventListener('keydown',e=>{
   if(e.target.closest&&e.target.closest('button')&&(e.key===' '||e.key==='Enter'))return;
+  if(e.target.id==='height')return;
   if(sealed()){if((e.key===' '||e.key==='Enter')&&!e.repeat){e.preventDefault();aimAt(0,0);burstWrap()}return}
   const k={ArrowDown:5,ArrowUp:-5,PageDown:24,PageUp:-24,' ':e.shiftKey?-24:24}[e.key];
+  if((e.key==='+'||e.key==='='||e.key==='-')&&!e.metaKey&&!e.ctrlKey&&!e.altKey){showBar(true);return setHeight(setTo+(e.key==='-'?-.05:.05))}   // for those who cannot swipe
   if(k){e.preventDefault();glide=null;vel=Math.max(-75,Math.min(75,vel+k))}
 });
 
@@ -1043,13 +1135,14 @@ function frame(dt){
   for(let i=0;i<n;i++)step(dt/n);
   dragQ=q;
   const raw=(q-startQ)/dt;seen+=(raw-seen)*(1-Math.exp(-dt*26));
-  const sp=Math.abs(seen),goal=(calm?.3:1.35)*Math.tanh(seen/15);
+  const sp=Math.abs(seen),goal=(calm?.3:1.35)*G0/G*Math.tanh(seen*G/G0/15);
   for(let i=0;i<n;i++){const d=dt/n;
     shearV+=(190*(goal-shear)-8.8*shearV)*d;shear+=shearV*d;
     wobble(d,clock);
   }
   shear=Math.max(-2.4,Math.min(2.4,shear));
   if(down.length)aim.x=down.reduce((m,f)=>m+f.x,0)/down.length;
+  if(ext!==wanted()||extV)for(let i=0;i<n;i++)extend(dt/n);
   if(wrap)unwrap(dt);
   if(swap)spread(dt);
   if(popping.length)deflate(dt);
@@ -1068,9 +1161,9 @@ function frame(dt){
   }
   if(air){const t=ac.currentTime;air.gain.setTargetAtTime(Math.min(.34,(sp/60)**1.4*.4),t,.06);airF.frequency.setTargetAtTime(180+sp*26,t,.06)}
   const there=held||sp>3?0:1;
-  if(vis!==there){vis+=(there-vis)*(1-Math.exp(-dt*7));if(Math.abs(vis-there)<.01)vis=there;$('sound').style.opacity=$('notes').style.opacity=.12+.88*vis}
+  if(vis!==there){vis+=(there-vis)*(1-Math.exp(-dt*7));if(Math.abs(vis-there)<.01)vis=there;for(const n of ['sound','notes','height'])$(n).style.opacity=.12+.88*vis}
   skyline(clock);
-  still=!held&&vis===1&&!swap&&!popping.length&&(!wrap||(sealed()&&wrap.id===null&&Math.abs(wrap.p)+Math.abs(wrap.pv)<.004))&&glide===null&&sp<.004&&Math.abs(shear)+Math.abs(shearV)<.002&&!slots.length&&rip.every(r=>r[2]>2.5)&&Math.abs(aim.x-T.x)<.5?still+1:0;
+  still=!held&&vis===1&&!swap&&!popping.length&&(!wrap||(sealed()&&wrap.id===null&&Math.abs(wrap.p)+Math.abs(wrap.pv)<.004))&&glide===null&&!extV&&ext===wanted()&&sp<.004&&Math.abs(shear)+Math.abs(shearV)<.002&&!slots.length&&rip.every(r=>r[2]>2.5)&&Math.abs(aim.x-T.x)<.5?still+1:0;
 }
 // Opened from the iPhone's Home Screen, iOS lays a blurred strip behind the clock, tinted with the page's background.
 // Nothing can remove it, so the background follows the rolls passing under it.
