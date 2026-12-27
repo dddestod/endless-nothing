@@ -30,6 +30,16 @@ html.bleed,.bleed body{height:auto;overflow:visible}
 .glass{position:fixed;right:var(--right);bottom:var(--bottom);width:48px;height:48px;padding:0;border:0;border-radius:50%;background:rgba(60,34,34,.13);-webkit-backdrop-filter:blur(1px) contrast(.6) brightness(.93) saturate(1.7);backdrop-filter:blur(1px) contrast(.6) brightness(.93) saturate(1.7);box-shadow:0 0 0 .5px rgba(0,0,0,.22),0 2px 10px rgba(0,0,0,.08),inset 0 0 0 .7px rgba(255,232,226,.2),inset 0 1px .5px rgba(255,236,230,.24),inset 0 -1px .5px rgba(255,236,230,.2);color:#fff;display:grid;place-items:center;transition:transform .35s cubic-bezier(.3,1.7,.5,1);cursor:pointer;touch-action:manipulation}
 .glass:active{transform:scale(1.1)}
 #notes{margin-right:60px}
+/* a word that comes up once after the opening and fades to nothing. It is a link to the other page, which only shows when it is touched */
+#word{position:fixed;left:calc(12px + env(safe-area-inset-left,0px));top:calc(8px + env(safe-area-inset-top,0px));padding:12px 12px 13px;color:rgba(255,252,244,.95);text-decoration:none;font:400 20px/1 ui-rounded,"SF Pro Rounded",system-ui,sans-serif;letter-spacing:.015em;text-shadow:0 0 14px rgba(50,24,34,.42),0 1px 2px rgba(50,24,34,.32);opacity:0;visibility:hidden;cursor:pointer;-webkit-touch-callout:none}
+.bleed #word{touch-action:none}
+.home #word{left:16px}
+#word span{display:inline-block;padding-bottom:4px;background:linear-gradient(currentColor,currentColor) 0 100%/0 1px no-repeat;transition:background-size .34s cubic-bezier(.3,.7,.3,1)}
+#word:active span,#word.lit span,#word:focus-visible span{background-size:100% 1px}
+#word:focus-visible{outline:2px solid #fff;outline-offset:-2px;border-radius:12px}
+#word.on{animation:word 9s ease-in-out both}
+#word.lit{animation-play-state:paused;opacity:1!important}
+@keyframes word{0%{opacity:0;visibility:visible}41.1%,63.3%{opacity:.74}100%{opacity:0;visibility:hidden}}
 /* the height slider: a tall pill of the same glass, waiting off the right edge until someone swipes it in. Its box only hides it while it is away */
 #side{position:fixed;right:0;bottom:calc(var(--bottom) + 48px);width:calc(var(--right) + 64px);height:calc(var(--tall) + 24px);--tall:min(272px,calc(100svh - 2*var(--bottom) - 72px));overflow:hidden;pointer-events:none}
 #height{position:absolute;bottom:12px;height:var(--tall);border-radius:24px;pointer-events:auto;touch-action:none;cursor:ns-resize;display:block;-webkit-backdrop-filter:blur(5px) contrast(.7) brightness(.95) saturate(1.6);backdrop-filter:blur(5px) contrast(.7) brightness(.95) saturate(1.6);transform:none;transition:transform .5s cubic-bezier(.25,1.25,.4,1),visibility 0s}
@@ -54,6 +64,7 @@ html.bleed,.bleed body{height:auto;overflow:visible}
 <canvas id="c" tabindex="0" role="img" aria-label="A sheet of bubble wrap. Tap a bubble, or press space, to pop it."></canvas>
 <button id="sound" class="glass" type="button" aria-pressed="true" aria-label="Sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.500 9.500z"/><path class="yes" d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11"/><path class="no" d="m16 9.500 5 5m0-5-5 5"/></svg></button>
 <button id="notes" class="glass" type="button" aria-pressed="true" aria-label="Musical notes"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="9.300" cy="17.300" rx="2.900" ry="2.400" transform="rotate(-18 9.300 17.300)"/><path d="M12.100 16.600V4.500c.4 3.300 5.200 3.900 5.200 8 0 1-.3 1.900-.8 2.700"/><path class="no" d="m4.500 5 15 15"/></svg></button>
+<a id="word" href="grass/" draggable="false" aria-label="nothing, a link to endless grass"><span>nothing</span></a>
 <div id="side"><div id="height" class="glass" role="slider" tabindex="0" aria-orientation="vertical" aria-label="Height of the rolls" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><svg class="most" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3.500" width="16" height="17" rx="5.500"/></svg><i></i><svg class="least" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="9" width="16" height="6.500" rx="3.250"/></svg></div></div>
 <label id="buzz" class="hide" aria-hidden="true"><input type="checkbox" switch tabindex="-1"></label>
 <p id="fail" hidden>This needs WebGL, which is turned off or missing in this browser.</p>
@@ -878,6 +889,18 @@ function aimAt(x,y){                                          // the bubble unde
   Object.assign(wrap,{row,col,x:(col-off)*G,y:(row-INVITE)*G});
 }
 const corner=(x,y)=>Math.hypot(w/2+Math.abs(x),h/2+Math.abs(y));   // from a point to the furthest corner
+/* ---------- the word in the corner ---------- */
+const word=$('word');let wordAt=null;
+const say=ms=>setTimeout(()=>word.classList.add('on'),ms);
+word.addEventListener('pointerdown',e=>wordAt=[e.clientX,e.clientY]);
+word.addEventListener('click',e=>{
+  if(wordAt&&e.detail&&Math.hypot(e.clientX-wordAt[0],e.clientY-wordAt[1])>12)return e.preventDefault();   // a swipe that began on it
+  word.classList.add('lit');
+  if(self!==top||e.metaKey||e.ctrlKey||e.shiftKey||e.button)return void setTimeout(()=>word.classList.remove('lit'),900);   // it opens somewhere else, and this page stays
+  e.preventDefault();setTimeout(()=>location.assign(word.href),430);   // time to see the line being drawn
+});
+addEventListener('pageshow',()=>word.classList.remove('lit'));
+
 function burstWrap(){
   const {x,y}=wrap,now=performance.now();
   wrap.id=null;wrap.t=0;wrap.far=corner(x,y);
@@ -898,7 +921,7 @@ function unwrap(dt){
   }
   wrap.t+=dt;wrap.gone=Math.min(1,wrap.gone+dt/.05);
   if(calm?wrap.t>.7:reach(wrap.t)>wrap.far+260){
-    wrap=null;gl.deleteProgram(sheet);sheet=null;fit=1;sum=0;count=-10;   // only the drum is left to draw, so time it afresh
+    wrap=null;say(900);gl.deleteProgram(sheet);sheet=null;fit=1;sum=0;count=-10;   // only the drum is left to draw, so time it afresh
   }
 }
 function drawWrap(id){

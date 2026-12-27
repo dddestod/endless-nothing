@@ -1,0 +1,993 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Endless grass</title>
+<meta name="description" content="An endless meadow with no content, made for touching grass. It opens asleep, with one daisy to pick; picking it wakes thousands of soft blades swaying in the wind. Stroke them and they part around the finger and spring back; flick and the view drops low and rushes through the grass; zoom in and it holds still, just for touching. Dandelions blow apart when touched, colours drift from spring green to gold, pink and silver, and there are buttons for sound and for the musical notes.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#3c5a24">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none;background:var(--top,#3c5a24);transition:background .3s linear;color:#fff;font:16px/1.5 system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+html.home,.home body{transition:background .3s linear}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab;outline:none}
+canvas:active{cursor:grabbing}
+/* iPhone: see bleed() */
+html.bleed,.bleed body{height:auto;overflow:visible}
+.bleed body{position:relative;scrollbar-width:none}
+.bleed canvas{position:absolute;inset:0 auto auto 0}
+.bleed .glass{touch-action:none}
+.tab{--right:34px}                                            /* right above Safari's tabs button */
+.home{--right:max(28px,calc(14px + env(safe-area-inset-right,0px)));--bottom:28px}   /* the same gap both ways, following the screen's round corner */
+/* glass, like Safari's own buttons: the shader bends the picture under it (lens), this softens it and adds the lit rim */
+.glass{position:fixed;right:var(--right,calc(14px + env(safe-area-inset-right,0px)));bottom:var(--bottom,calc(14px + env(safe-area-inset-bottom,0px)));width:48px;height:48px;padding:0;border:0;border-radius:50%;background:rgba(60,34,34,.13);-webkit-backdrop-filter:blur(1px) contrast(.6) brightness(.93) saturate(1.7);backdrop-filter:blur(1px) contrast(.6) brightness(.93) saturate(1.7);box-shadow:0 0 0 .5px rgba(0,0,0,.22),0 2px 10px rgba(0,0,0,.08),inset 0 0 0 .7px rgba(255,232,226,.2),inset 0 1px .5px rgba(255,236,230,.24),inset 0 -1px .5px rgba(255,236,230,.2);color:#fff;display:grid;place-items:center;transition:transform .35s cubic-bezier(.3,1.7,.5,1);cursor:pointer;touch-action:manipulation}
+.glass:active{transform:scale(1.1)}
+#notes{margin-right:60px}
+#notes svg{transition:opacity .25s}
+#sound[aria-pressed=false]~#notes svg{opacity:.45}             /* nothing to hear while sound is off */
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.glass{background:rgba(40,20,22,.42)}}
+.glass:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.glass svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round}
+[aria-pressed=true] .no,[aria-pressed=false] .yes{display:none}
+.hide{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#fail{position:fixed;inset:0;display:grid;place-items:center;padding:32px;text-align:center}
+#fail[hidden]{display:none}
+@media (prefers-reduced-motion:reduce){.glass{transition:none}.glass:active{transform:none}}
+/* a word that comes up once after the opening and fades to nothing. It is a link to the other page, which only shows when it is touched */
+#word{position:fixed;left:calc(12px + env(safe-area-inset-left,0px));top:calc(8px + env(safe-area-inset-top,0px));padding:12px 12px 13px;color:rgba(255,252,244,.95);text-decoration:none;font:400 20px/1 ui-rounded,"SF Pro Rounded",system-ui,sans-serif;letter-spacing:.015em;text-shadow:0 0 14px rgba(30,40,12,.42),0 1px 2px rgba(30,40,12,.32);opacity:0;visibility:hidden;cursor:pointer;-webkit-touch-callout:none}
+.bleed #word{touch-action:none}
+.home #word{left:16px}
+#word span{display:inline-block;padding-bottom:4px;background:linear-gradient(currentColor,currentColor) 0 100%/0 1px no-repeat;transition:background-size .34s cubic-bezier(.3,.7,.3,1)}
+#word:active span,#word.lit span,#word:focus-visible span{background-size:100% 1px}
+#word:focus-visible{outline:2px solid #fff;outline-offset:-2px;border-radius:12px}
+#word.on{animation:word 5.5s ease-in-out both}
+#word.lit{animation-play-state:paused;opacity:1!important}
+@keyframes word{0%{opacity:0;visibility:visible}61.7%{opacity:.6}100%{opacity:0;visibility:hidden}}
+/* the lock comes up above the sound button while zooming, and goes again once the view is free */
+#lock{margin-bottom:60px;opacity:0;visibility:hidden}
+#lock path{transform-origin:8.7px 11.5px;transform:translateY(-1.3px) rotate(-24deg);transition:transform .4s cubic-bezier(.3,1.9,.5,1)}
+#lock[aria-pressed=true] path{transform:none}
+/* the feel of swiping: a slider that waits off the left edge, see byBar(). The tray clips it, so it never widens the page */
+#tray{--in:var(--right,calc(14px + env(safe-area-inset-left,0px)));--up:var(--bottom,calc(14px + env(safe-area-inset-bottom,0px)));--tall:min(272px,calc(100svh - 2*var(--up) - 24px));position:fixed;left:0;bottom:calc(var(--up) - 12px);width:calc(var(--in) + 64px);height:calc(var(--tall) + 24px);overflow:hidden;pointer-events:none}
+#feel{position:absolute;right:auto;left:var(--in);bottom:12px;height:var(--tall);border-radius:24px;pointer-events:auto;touch-action:none;cursor:ns-resize;display:block;-webkit-backdrop-filter:blur(5px) contrast(.7) brightness(.95) saturate(1.6);backdrop-filter:blur(5px) contrast(.7) brightness(.95) saturate(1.6);transform:none;transition:transform .5s cubic-bezier(.25,1.25,.4,1),visibility 0s}
+#tray:not(.open) #feel{transform:translateX(calc(-100% - var(--in) - 14px));visibility:hidden;transition:transform .35s cubic-bezier(.3,.6,.4,1),visibility 0s .35s}
+#tray #feel.drag{visibility:visible;transition:none}
+#feel svg{position:absolute;left:12px;width:24px;height:24px;stroke-width:1.8;pointer-events:none}
+#feel .quick{top:12px}#feel .slow{bottom:12px}
+#feel::before{content:'';position:absolute;left:23px;width:2px;top:46px;bottom:46px;border-radius:1px;background:rgba(255,240,235,.3)}
+#feel::after{content:'';position:absolute;left:18px;width:12px;height:2px;top:calc(50% - 1px);border-radius:1px;background:rgba(255,240,235,.55)}   /* the middle, where it starts */
+#feel i{position:absolute;z-index:1;left:8px;width:32px;height:32px;bottom:calc(44px + (100% - 120px)*var(--v,.5));border-radius:50%;background:rgba(255,248,245,.72);box-shadow:0 1px 5px rgba(0,0,0,.2),inset 0 1px 1px rgba(255,255,255,.7),inset 0 -2px 4px rgba(120,80,80,.18);pointer-events:none}
+@media (prefers-reduced-motion:reduce){#lock path{transition:none}#feel,#tray:not(.open) #feel{transition:none}}
+</style></head><body>
+<h1 class="hide">Endless grass</h1>
+<canvas id="c" tabindex="0" role="img" aria-label="A daisy in a sleeping meadow. Tap it, or press space, to pick it and begin." data-label="An endless meadow. Drag or flick to run through it, or use the wheel or the arrow keys. Pinch or spread two fingers to zoom as far as you like; close up, the view holds still so you can stroke the grass, and zooming out lets it go. Touch a dandelion to blow it apart, tap a flower to pick it."></canvas>
+<button id="sound" class="glass" type="button" aria-pressed="true" aria-label="Sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.500 9.500z"/><path class="yes" d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11"/><path class="no" d="m16 9.500 5 5m0-5-5 5"/></svg></button>
+<button id="notes" class="glass" type="button" aria-pressed="true" aria-label="Musical notes"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="9.300" cy="17.300" rx="2.900" ry="2.400" transform="rotate(-18 9.300 17.300)"/><path d="M12.100 16.600V4.500c.4 3.300 5.200 3.900 5.200 8 0 1-.3 1.900-.8 2.700"/><path class="no" d="m4.500 5 15 15"/></svg></button>
+<a id="word" href="../" draggable="false" aria-label="grass, a link to endless nothing"><span>grass</span></a>
+<div id="tray"><div id="feel" class="glass" role="slider" tabindex="0" aria-orientation="vertical" aria-label="How quickly swiping responds" aria-valuemin="0" aria-valuemax="10" aria-valuenow="5"><svg class="quick" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9.500h10.500a2.800 2.800 0 1 0-2.700-3.500M3 13.500h15a2.700 2.700 0 1 1-2.600 3.400M3 17.500h7.500"/></svg><i></i><svg class="slow" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.500 20c.3-1.700.9-3.300 1.800-4.800M6.300 15.200C5 9 10 4.500 19.500 4.500c.4 9-4.300 14.300-13.200 10.700zm0 0c2-3.200 4.700-5.400 8-6.700"/></svg></div></div>
+<button id="lock" class="glass" type="button" aria-pressed="false" aria-label="Hold the view still"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5.700" y="11.300" width="12.600" height="8.400" rx="2.500"/><path d="M8.700 11.300V8.100a3.300 3.300 0 0 1 6.600 0v3.200"/></svg></button>
+<label id="buzz" class="hide" aria-hidden="true"><input type="checkbox" switch tabindex="-1"></label>
+<p id="fail" hidden>This needs WebGL 2, which is turned off or missing in this browser.</p>
+
+<!-- Lengths are in units of about one blade of grass. x is across, y is up, z is ahead, measured from below the camera. -->
+<script id="common" type="x-shader/x">
+precision highp float;precision highp int;
+uniform vec4 Cam;   // height, how far it looks down, tan of half the view, width over height
+uniform vec4 Cam2;  // sideways, roll, time, how much the wind blows
+uniform float Q;    // how far we have come, mod ROUND
+uniform vec3 Pal[21];
+const float ROUND=936.,CURVE=64.;   // the meadow repeats after ROUND; radius of the hill
+float drop(float z){return -z*z/(2.*CURVE);}
+vec4 view(vec3 p){
+  p-=vec3(Cam2.x,Cam.x,0.);float s=sin(Cam.y),c=cos(Cam.y),d=-s*p.y+c*p.z;
+  vec2 v=vec2(p.x,c*p.y+s*p.z);float a=sin(Cam2.y),b=cos(Cam2.y);v=vec2(b*v.x-a*v.y,a*v.x+b*v.y);
+  return vec4(v.x/(Cam.z*Cam.w),v.y/Cam.z,d*1.006-.2006,d);
+}
+vec3 ray(vec2 n){                    // from -1..1 on screen to a direction
+  vec2 v=n*vec2(Cam.z*Cam.w,Cam.z);float a=sin(-Cam2.y),b=cos(Cam2.y);v=vec2(b*v.x-a*v.y,a*v.x+b*v.y);
+  float s=sin(Cam.y),c=cos(Cam.y);return vec3(v.x,c*v.y-s,s*v.y+c);
+}
+// where a ray meets the hill, lifted by y; below 0 is sky
+float hit(vec3 d,float y){
+  float A=d.z*d.z/(2.*CURVE),C=Cam.x-y,k=d.y*d.y-4.*A*C;
+  return k<0.||d.y>=0.&&A<1e-6?-1.:2.*C/(-d.y+sqrt(k));
+}
+uvec4 mixup(uvec4 v){v=v*1664525u+1013904223u;v.x+=v.y*v.w;v.y+=v.z*v.x;v.z+=v.x*v.y;v.w+=v.y*v.z;v^=v>>16u;v.x+=v.y*v.w;v.y+=v.z*v.x;v.z+=v.x*v.y;v.w+=v.y*v.z;return v;}
+vec4 rnd(int a,int b,int c){return vec4(mixup(uvec4(a+70000,b,c,7))>>8u)/16777216.;}
+float noise(vec2 p,int period){      // repeats along y
+  vec2 i=floor(p),f=p-i;f=f*f*(3.-2.*f);ivec2 k=ivec2(i);int a=((k.y%period)+period)%period,b=(a+1)%period;
+  return mix(mix(rnd(k.x,a,3).x,rnd(k.x+1,a,3).x,f.x),mix(rnd(k.x,b,3).x,rnd(k.x+1,b,3).x,f.x),f.y);
+}
+// the colours of the meadow drift as you go: root, middle and tip
+void tint(vec2 w,out vec3 a,out vec3 b,out vec3 c){
+  float k=mod(w.y+14.*(noise(w*.125,117)-.5)+5.*(noise(w*.5+9.,468)-.5),ROUND)/ROUND*7.,f=smoothstep(.25,.85,fract(k));int i=int(k)%7,j=(i+1)%7;
+  a=mix(Pal[i*3],Pal[j*3],f);b=mix(Pal[i*3+1],Pal[j*3+1],f);c=mix(Pal[i*3+2],Pal[j*3+2],f);
+}
+const vec3 SUN=vec3(-.42,.50,.757);
+vec3 sky(vec3 d){
+  d=normalize(d);float up=d.y+.22,g=max(0.,dot(d,normalize(vec3(-.30,-.02,1.))));
+  vec3 c=mix(vec3(.74,.38,.17),vec3(.34,.36,.35),smoothstep(.0,.34,up));c=mix(c,vec3(.06,.17,.28),smoothstep(.20,.85,up));
+  float cl=noise(vec2(d.x*2.2+Cam2.z*.006,d.y*9.)+3.,900)*.6+noise(vec2(d.x*5.+Cam2.z*.01,d.y*23.),900)*.4;   // thin evening cloud
+  c=mix(c,vec3(.80,.42,.28),smoothstep(.50,.80,cl)*.6*smoothstep(.05,.25,up)*smoothstep(1.,.5,up));
+  return c+vec3(1.,.62,.28)*(.38*pow(g,10.)+.55*pow(g,120.));
+}
+vec3 tone(vec3 c){c*=1.12;c=c*(c*2.2+.12)/(c*(c*2.1+.62)+.16);return pow(clamp(c,0.,1.),vec3(1./2.2));}
+</script>
+
+<script id="sway" type="x-shader/x">
+uniform sampler2D F;                 // where hands have bent the grass
+uniform vec4 Fo;                     // place in F, lean from travelling, -, -
+uniform vec4 Rip[3];                 // rings running out from a touch: x, z, age, strength
+vec2 at(ivec2 i){return i.x<0||i.x>127?vec2(0.):texelFetch(F,ivec2(i.x,i.y&127),0).xy;}
+vec2 bent(vec2 p){
+  vec2 g=vec2(p.x/.16+64.,p.y/.16+Fo.x)-.5,i=floor(g),f=g-i;ivec2 k=ivec2(i);
+  return mix(mix(at(k),at(k+ivec2(1,0)),f.x),mix(at(k+ivec2(0,1)),at(k+ivec2(1,1)),f.x),f.y);
+}
+float gust(vec2 w){float t=Cam2.z;return noise(w*.125+vec2(-t*.11,t*.30),117)*.65+noise(w*.5+vec2(t*.2,t*.75),468)*.35;}
+// everything that bends a blade at p (from the camera) and w (in the meadow)
+vec2 lean(vec2 p,vec2 w,vec4 r,out float g){
+  g=gust(w);float wind=Cam2.w*smoothstep(.28,.85,g);
+  vec2 b=vec2(-.30,-.62)*wind*1.25+vec2(.09,.07)*Cam2.w*(.4+wind)*sin(Cam2.z*(3.1+2.*r.x)+r.y*6.28);
+  b.y+=Fo.y*(.7+.6*r.w);b+=bent(p)*(.8+.45*r.z);
+  for(int i=0;i<3;i++){vec2 o=p-Rip[i].xy;float d=length(o)+.001,s=d-Rip[i].z*6.;b+=o/d*Rip[i].w*exp(-s*s*1.3)*cos(s*2.4);}
+  return b;
+}
+</script>
+
+<script id="blade" type="x-shader/x">
+uniform ivec4 Band;                  // first row, blades in a row, row number in the meadow of row 0, -
+uniform vec2 Cell;                   // spacing, how far row 0 lies behind the camera's foot
+uniform float Px;                    // size of a pixel at distance 1
+out vec3 N;out vec3 P;out vec2 S;flat out vec3 A;flat out vec3 B;flat out vec3 D;out vec3 M;
+void main(){
+  int row=Band.x+gl_InstanceID/Band.y,col=gl_InstanceID%Band.y-Band.y/2,rows=int(ROUND/Cell.x+.5),id=((Band.z+row)%rows+rows)%rows;
+  vec4 r=rnd(col,id,1),e=rnd(col,id,2);
+  vec2 p=vec2((float(col)+r.x)*Cell.x,(float(row)+r.y)*Cell.x-Cell.y),w=vec2(p.x,(float(id)+r.y)*Cell.x);
+  float clump=noise(w,936),t=float(gl_VertexID/2)/5.,side=gl_VertexID==10?0.:float(gl_VertexID&1)*2.-1.,g;
+  float tall=(.62+.62*clump+.34*e.x*e.x)*mix(.86,1.,e.y),way=noise(w*.125+40.,117)*9.+(e.z-.5)*3.4;
+  vec2 b=vec2(cos(way),sin(way))*(.16+.44*e.w)+lean(p,w,r,g);
+  float q=length(b)+.0001,ang=2.15*tanh(q/2.15);vec2 dir=b/q;
+  // the blade is an arc of fixed length, so it folds over instead of stretching
+  float k=ang*t,h=tall/ang;vec3 at_=vec3(p.x,drop(p.y),p.y)+vec3(dir.x*(1.-cos(k)),sin(k),dir.y*(1.-cos(k))).xyz*h;
+  vec3 along=vec3(dir.x*sin(k),cos(k),dir.y*sin(k));float turn=e.z*6.28;
+  vec3 across=normalize(mix(vec3(cos(turn),0.,sin(turn)),vec3(1.,0.,0.),.6)+.001);
+  float dist=length(at_-vec3(Cam2.x,Cam.x,0.)),wide=max(.030*(.75+.6*r.z),Px*dist*.62)*(1.-t*t*t)*mix(.8,1.,smoothstep(0.,.25,t));
+  N=normalize(cross(across,along));at_+=across*side*wide;P=at_;S=vec2(t,side);
+  tint(w,A,B,D);float v=.80+.4*e.x;A*=v;B*=v;D*=v;
+  D=mix(D,D*vec3(1.16,.98,.66),step(.86,e.y)*.7);        // here and there a dry one
+  M=vec3(across.x,g,smoothstep(.9,2.,ang));
+  gl_Position=view(at_);
+}
+----
+in vec3 N;in vec3 P;in vec2 S;flat in vec3 A;flat in vec3 B;flat in vec3 D;in vec3 M;out vec4 o;
+void main(){
+  vec3 v=vec3(Cam2.x,Cam.x,0.)-P;float dist=length(v);v/=dist;
+  vec3 n=normalize(N);if(dot(n,v)<0.)n=-n;n=normalize(n+vec3(S.y*.55,0.,0.)*abs(M.x));   // slightly rounded across
+  float t=S.x,lit=.5+.5*dot(n,SUN),through=pow(max(0.,dot(-v,SUN)*.5+.5),3.);
+  vec3 c=t<.5?mix(A,B,smoothstep(0.,.5,t)):mix(B,D,smoothstep(.45,1.,t));
+  float deep=mix(.25,1.,smoothstep(0.,.62,t+.30*M.z));   // dark down between the roots; flattened grass lets light in
+  float cloud=mix(.70,1.08,smoothstep(.3,.62,noise(vec2(P.x,mod(P.z+Q,ROUND))*.125+vec2(Cam2.z*.05,-Cam2.z*.03),117)));
+  vec3 l=vec3(1.,.93,.78)*(.30+.95*lit*lit)+vec3(.13,.19,.24);
+  c=c*l*deep*cloud;c+=D*through*t*t*.55*cloud;
+  vec3 h=normalize(v+SUN);c+=vec3(1.,.95,.82)*pow(max(0.,dot(n,h)),26.)*.20*t*cloud*(1.+1.6*smoothstep(.5,.85,M.y));
+  c*=1.-.13*smoothstep(.35,0.,abs(S.y))*t;                // the rib down the middle
+  float far=smoothstep(7.,25.,dist);c=mix(c,sky(-v)*.92,far*far*.85);
+  o=vec4(tone(c),1.);
+}
+</script>
+
+<script id="back" type="x-shader/x">
+out vec2 n;void main(){n=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);gl_Position=vec4(n,.9999,1.);}
+----
+in vec2 n;out vec4 o;
+void main(){
+  vec3 d=ray(n),c=sky(d);float t=hit(d,0.);
+  if(t>0.){vec3 a,b,e;tint(vec2(d.x*t,mod(d.z*t+Q,ROUND)),a,b,e);float far=smoothstep(7.,25.,t*length(d));vec3 g=mix(mix(a*.16,b*.8,smoothstep(8.,17.,t)),c*.92,far*far*.85);c=mix(g,c,smoothstep(.62,.97,t*d.z/sqrt(2.*CURVE*Cam.x)));}   // the far edge melts into the sky
+  o=vec4(tone(c),1.);
+}
+</script>
+
+<script id="bloom" type="x-shader/x">
+layout(location=0) in vec4 a;        // x, z, z in the meadow, kind: 0 dandelion clock, 1 daisy, 2 buttercup, 3 cornflower, 4 poppy
+layout(location=1) in vec4 b;        // height, how much is left of it, two random numbers
+uniform int Part;uniform float Px;out vec2 S;flat out vec4 K;out float Far;out vec3 Dir;flat out vec3 G;
+void main(){
+  float g,t=Part==0?float(gl_VertexID/2)/5.:1.;vec4 r=vec4(b.zw,.5,.5);vec2 c=lean(a.xy,vec2(a.x,a.z),r,g)*.8+(b.zw-.5)*.5;
+  float q=length(c)+.0001,ang=1.7*tanh(q/1.7),k=ang*t,h=b.x/ang;vec2 d=c/q;
+  vec3 p=vec3(a.x,drop(a.y),a.y)+vec3(d.x*(1.-cos(k)),sin(k),d.y*(1.-cos(k)))*h;float side=float(gl_VertexID&1)*2.-1.;
+  if(Part==0){float dist=length(p-vec3(Cam2.x,Cam.x,0.));p.x+=side*max(.016,Px*dist*.6);S=vec2(t,side);}
+  else{
+    S=vec2(side,gl_VertexID<2?-1.:1.);float big=a.w<.5?.29:a.w>3.5?.21:.15;
+    vec3 up=vec3(0.,cos(Cam.y),sin(Cam.y));if(a.w>.5)up=normalize(mix(up,vec3(-d.x*.3,.25,1.),.8));
+    p+=(vec3(1.,0.,0.)*S.x+up*S.y)*big*(.85+.4*b.z);
+  }
+  vec3 A,B,C;tint(vec2(a.x,a.z),A,B,C);G=mix(A,mix(B,C,.35),t);
+  K=vec4(a.w,b.y,b.zw);Dir=p-vec3(Cam2.x,Cam.x,0.);Far=smoothstep(7.,25.,length(Dir));gl_Position=view(p);
+}
+----
+uniform int Part;in vec2 S;flat in vec4 K;in float Far;in vec3 Dir;flat in vec3 G;out vec4 o;
+void main(){
+  vec3 c;float al=1.;
+  if(Part==0)c=G*(.35+.75*S.x);
+  else{
+    float d=length(S),an=atan(S.y,S.x)+K.z*6.28,e=fwidth(d)*1.2;
+    if(K.x<.5){
+      // a clock of seeds: fine hairs, a paler rim, a brown heart
+      float hair=.5+.5*cos(an*26.+sin(d*17.+K.w*9.)*1.1),ring=.5+.5*cos(d*30.-an*3.),puff=smoothstep(1.,.80,d);
+      al=puff*mix(.50,1.,hair*mix(.5,1.,ring))*mix(.72,1.,smoothstep(.3,.85,d))*K.y;
+      float heart=smoothstep(.20+e,.20-e,d);al=max(al,heart);
+      c=mix(vec3(1.,.96,.88)*(.70+.32*S.y+.34*hair*smoothstep(.2,.95,d)),vec3(.34,.24,.13),heart);
+    }else{
+      float n=K.x<1.5?13.:K.x<2.5?5.:K.x<3.5?9.:4.,pet=pow(abs(cos(an*n*.5)),K.x<1.5?.7:.38),edge=mix(K.x>3.5?.80:.42,.98,pet),heart=smoothstep(.27+e,.27-e,d);
+      al=smoothstep(edge+e,edge-e,d)*K.y;
+      vec3 pal=K.x<1.5?vec3(.98,.96,.92):K.x<2.5?vec3(1.,.74,.06):K.x<3.5?vec3(.24,.32,.86):vec3(.90,.17,.08);
+      vec3 mid=K.x<1.5?vec3(.98,.66,.08):K.x<2.5?vec3(.90,.52,.03):K.x<3.5?vec3(.20,.12,.42):vec3(.07,.05,.07);
+      c=mix(pal*(.55+.5*smoothstep(.15,.9,d))*(.82+.18*pet),mid*(1.1-.5*d),heart);
+    }
+  }
+  c=mix(c,sky(Dir)*.92,Far*Far*.85);o=vec4(tone(c),al);
+}
+</script>
+
+<script id="float" type="x-shader/x">
+layout(location=0) in vec4 a;        // x, y, z, size
+layout(location=1) in vec4 b;        // turn, kind: 0 seed, 1 pollen, 2 petal, 3 and up a picked flower, how visible, -
+out vec2 S;flat out vec4 K;
+void main(){
+  S=vec2(float(gl_VertexID&1)*2.-1.,gl_VertexID<2?-1.:1.);K=b;float s=sin(b.x),c=cos(b.x);vec2 u=vec2(c*S.x-s*S.y,s*S.x+c*S.y)*a.w;
+  gl_Position=view(a.xyz+vec3(u.x,u.y*cos(Cam.y),u.y*sin(Cam.y)));
+  if(b.y>2.5)gl_Position.z=-.9*gl_Position.w;   // held in the hand, so never behind grass
+}
+----
+in vec2 S;flat in vec4 K;out vec4 o;
+void main(){
+  float al,d=length(S);vec3 c=mix(vec3(1.,.97,.90),vec3(1.,.90,.62),min(1.,K.y));
+  if(K.y>2.5){                        // a flower in the hand, seen from the front
+    float k=K.y-2.,n=k<1.5?13.:k<2.5?5.:k<3.5?9.:4.,an=atan(S.y,S.x),e=fwidth(d)*1.2,pet=pow(abs(cos(an*n*.5)),k<1.5?.7:.38),edge=mix(k>3.5?.80:.42,.98,pet),heart=smoothstep(.27+e,.27-e,d);
+    al=smoothstep(edge+e,edge-e,d);
+    vec3 pal=k<1.5?vec3(.98,.96,.92):k<2.5?vec3(1.,.74,.06):k<3.5?vec3(.24,.32,.86):vec3(.90,.17,.08),mid=k<1.5?vec3(.98,.66,.08):k<2.5?vec3(.90,.52,.03):k<3.5?vec3(.20,.12,.42):vec3(.07,.05,.07);
+    c=tone(mix(pal*(.62+.45*smoothstep(.15,.9,d))*(.82+.18*pet),mid*(1.15-.5*d),heart));
+  }else if(K.y>1.5){                  // one loose petal
+    float k=K.w,e=fwidth(d)*1.5,l=length(S*vec2(2.3+.8*S.y,1.));al=smoothstep(1.+e,1.-e,l);
+    c=tone((k<1.5?vec3(.98,.96,.92):k<2.5?vec3(1.,.74,.06):k<3.5?vec3(.24,.32,.86):vec3(.90,.17,.08))*(.7+.3*S.y));
+  }
+  else if(K.y>.5)al=pow(max(0.,1.-d),2.)*.8;
+  else{                               // a seed under its parasol
+    vec2 p=S-vec2(0.,.05);float an=atan(p.x,p.y),r=length(p),e=fwidth(r)*1.3;
+    al=smoothstep(.95,.7,r)*smoothstep(1.35,1.1,abs(an))*mix(.35,1.,pow(.5+.5*cos(an*11.),2.));
+    al=max(al,smoothstep(.05+e,.05-e,abs(S.x))*step(-.85,S.y)*step(S.y,.1)*.8);
+    al=max(al,smoothstep(1.+e*6.,1.-e*6.,length((S-vec2(0.,-.85))/vec2(.09,.15))));
+  }
+  o=vec4(c,al*K.z);
+}
+</script>
+
+<script id="lens" type="x-shader/x">
+out vec2 n;void main(){n=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);gl_Position=vec4(n,0.,1.);}
+----
+uniform sampler2D I;uniform vec2 R;uniform vec4 Lens[3];uniform vec4 Was;uniform vec4 Was2;uniform float Shut;uniform vec4 Wake;uniform vec4 Edge;uniform vec4 Glow;
+in vec2 n;out vec4 o;
+vec2 before(vec3 p){                  // where the camera of a moment ago saw it
+  p-=vec3(Was2.x,Was.x,0.);float s=sin(Was.y),c=cos(Was.y),d=max(.2,-s*p.y+c*p.z);vec2 v=vec2(p.x,c*p.y+s*p.z);
+  float a=sin(Was2.y),b=cos(Was2.y);v=vec2(b*v.x-a*v.y,a*v.x+b*v.y);return v/d/vec2(Was.z*Was.w,Was.z);
+}
+void main(){
+  vec2 p=n*R*.5;p.y=-p.y;
+  // the buttons are round drops of glass
+  for(int i=0;i<3;i++){vec4 L=Lens[i];vec2 c=p-L.xy;float r=length(c)/max(L.z,.01);if(r<1.){float e=smoothstep(.45,1.,r);p-=c/max(r*L.z,.01)*e*e*L.z*.62*L.w;break;}}
+  vec2 m=vec2(p.x,-p.y)/R*2.,uv=m*.5+.5;vec3 d=ray(m),c;float t=hit(d,.55);vec2 go=vec2(0.);
+  if(t>0.){vec3 g=vec3(Cam2.x,Cam.x,0.)+d*t;g.z+=Was2.z;go=(before(g)-m)*.5*Shut;go*=min(1.,.17/max(length(go),1e-5))*smoothstep(24.,13.,t);}
+  // what moves past smears along its path, so speed looks soft instead of flickering
+  float px=length(go*R),soft=Glow.z+Glow.w*smoothstep(.45,1.25,length(n));   // soft: out of focus, by this many points
+  if(px<.75&&soft<.3)c=texture(I,uv).rgb;
+  else{
+    float j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5;c=vec3(0.);
+    for(int i=0;i<12;i++){float a=float(i)*2.4+j*6.28;vec3 s=texture(I,uv+go*((float(i)+.5+j)/12.-.5)+vec2(cos(a),sin(a))*sqrt((float(i)+.5)/12.)*soft/R).rgb;c+=s*s;}
+    c=sqrt(c/12.);
+  }
+  // until the first flower is picked, everything but the light around it is asleep; then the colour runs out from there
+  if(Wake.w>0.){
+    float a=smoothstep(0.,1.,(length(n*R*.5*vec2(1.,-1.)-Wake.xy)-Wake.z)/150.)*Wake.w,l=dot(c,vec3(.25,.6,.15));
+    c=mix(c,mix(vec3(l),c,.30)*vec3(.50,.57,.62),a);
+  }
+  c*=1.-.20*pow(length(n*vec2(.72,.8)),3.);
+  // locking and letting go light the rim of the screen
+  if(Glow.x>.002){
+    vec2 e=abs(vec2(n.x*R.x*.5,-n.y*R.y*.5-Edge.x))-vec2(R.x*.5,Edge.y)+Edge.z;float d=min(0.,length(max(e,0.))+min(max(e.x,e.y),0.)-Edge.z);
+    float l=Glow.x*(.62*exp(d/Glow.y)+.38*exp(d/(Glow.y*.22)))*(.86+.14*sin(atan(n.y,n.x)*2.+Edge.w));
+    c=1.-(1.-min(c,1.))*(1.-l*vec3(1.,.83,.50));
+  }
+  o=vec4(c+(fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584))))-.5)/255.,1.);
+}
+</script>
+
+<script>
+{
+const $=i=>document.getElementById(i),cv=$('c');
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const gl=cv.getContext('webgl2',{antialias:false,alpha:false,depth:false,powerPreference:'high-performance'});
+const mod=(a,b)=>((a%b)+b)%b,mixn=(a,b,k)=>a+(b-a)*k;
+const hash=n=>{const x=Math.sin(n*12.9898+4.1)*43758.5453;return x-Math.floor(x)};
+const smooth=(a,b,x)=>{x=Math.max(0,Math.min(1,(x-a)/(b-a)));return x*x*(3-2*x)};
+const ROUND=936,CURVE=64,CELL=.072,TURF=ROUND/CELL;
+
+/* ---------- picture ---------- */
+// root, middle and tip of the grass in each stretch of meadow
+const PAL=[['#14300f','#3f8a28','#bfdc55'],['#0c2a22','#1f7f5c','#a5e2ac'],['#1c330f','#5f9427','#dfe368'],['#38280f','#b0842f','#f7dc8c'],
+  ['#1b2e14','#5c8a3c','#e6d9a0'],['#2e1c22','#8f5f5c','#f6b9c2'],['#1a2a2b','#5f8a7b','#d3dfe6']];
+const lin=c=>[1,3,5].map(i=>(parseInt(c.slice(i,i+2),16)/255)**2.2),inks=PAL.flat().flatMap(lin);
+let prog={},field,flock,flockBuf,fbo,ok=false;
+function make(id,common){
+  const [vs,fs]=$(id).textContent.split('----\n'),head='#version 300 es\n'+$('common').textContent,p=gl.createProgram();
+  for(const [t,s] of [[gl.VERTEX_SHADER,head+(common?$('sway').textContent:'')+vs],[gl.FRAGMENT_SHADER,head+fs]]){
+    const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);
+    if(!gl.getShaderParameter(o,gl.COMPILE_STATUS)&&!gl.isContextLost())throw Error(id+': '+gl.getShaderInfoLog(o));gl.attachShader(p,o);
+  }
+  gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS)&&!gl.isContextLost())throw Error(id+': '+gl.getProgramInfoLog(p));
+  const u={};for(let i=0,n=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);i<n;i++){const k=gl.getActiveUniform(p,i).name;u[k.replace('[0]','')]=gl.getUniformLocation(p,k)}
+  return {p,u};
+}
+function setup(){
+  prog={blade:make('blade',1),back:make('back'),bloom:make('bloom',1),float:make('float'),lens:make('lens')};
+  gl.bindVertexArray(gl.createVertexArray());
+  field=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,field);gl.texImage2D(gl.TEXTURE_2D,0,gl.RG32F,128,128,0,gl.RG,gl.FLOAT,bend);
+  for(const k of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,k,gl.NEAREST);
+  flock=gl.createVertexArray();flockBuf=gl.createBuffer();gl.bindVertexArray(flock);gl.bindBuffer(gl.ARRAY_BUFFER,flockBuf);
+  for(const i of [0,1]){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,4,gl.FLOAT,false,32,16*i);gl.vertexAttribDivisor(i,1)}
+  gl.bindVertexArray(null);fbo=null;ok=true;
+}
+// the scene is drawn with four samples a pixel into a buffer, then through the lens onto the page
+function buffers(a,b){
+  if(fbo&&fbo.a===a&&fbo.b===b)return;
+  if(fbo){gl.deleteFramebuffer(fbo.many);gl.deleteFramebuffer(fbo.one);gl.deleteRenderbuffer(fbo.col);gl.deleteRenderbuffer(fbo.dep);gl.deleteTexture(fbo.tex)}
+  const many=gl.createFramebuffer(),one=gl.createFramebuffer(),col=gl.createRenderbuffer(),dep=gl.createRenderbuffer(),tex=gl.createTexture(),n=Math.min(4,gl.getParameter(gl.MAX_SAMPLES));
+  gl.bindFramebuffer(gl.FRAMEBUFFER,many);
+  gl.bindRenderbuffer(gl.RENDERBUFFER,col);gl.renderbufferStorageMultisample(gl.RENDERBUFFER,n,gl.RGBA8,a,b);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.RENDERBUFFER,col);
+  gl.bindRenderbuffer(gl.RENDERBUFFER,dep);gl.renderbufferStorageMultisample(gl.RENDERBUFFER,n,gl.DEPTH_COMPONENT24,a,b);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,dep);
+  gl.bindTexture(gl.TEXTURE_2D,tex);gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA8,a,b);
+  for(const [k,v] of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.MIRRORED_REPEAT],[gl.TEXTURE_WRAP_T,gl.MIRRORED_REPEAT]])gl.texParameteri(gl.TEXTURE_2D,k,v);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,one);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tex,0);
+  fbo={a,b,many,one,col,dep,tex};
+}
+
+/* ---------- size of the page ---------- */
+const iphone=/iP(hone|od)/.test(navigator.userAgent)&&self===top,home=iphone&&!!navigator.standalone;
+let over=0,tall=0;                                            // px past each edge; height of the whole screen
+function bleed(){
+  if(!iphone)return;
+  const wide=innerWidth>innerHeight,s=wide?Math.min(screen.width,screen.height):Math.max(screen.width,screen.height);
+  over=Math.max(0,Math.min(240,Math.round(s-innerHeight)));tall=innerHeight+over;
+  document.documentElement.classList.add('bleed');document.documentElement.classList.toggle('tab',!wide&&over>60&&!navigator.standalone);
+  document.documentElement.classList.toggle('home',home);
+  cv.style.height=innerHeight+2*over+'px';document.body.style.height=innerHeight+2*over+'px';
+  hold();
+}
+function hold(){if(iphone&&Math.abs(scrollY-over)>.5)scrollTo(0,over)}
+let vis=1;                                                    // the buttons step back while things move: 1 there, 0 almost gone
+let lens=[[0,0,0],[0,0,0],[0,0,0]];                           // where the buttons are, for the shader
+let w=0,h=0,full=[1,1];
+// `fit` is the share of the resolution in use. It only drops when the GPU itself is measured to be too slow
+let fit=1,capped=false,sum=0,count=-20,calmFor=0;
+function size(){
+  const b=cv.getBoundingClientRect(),d=Math.min(2,devicePixelRatio||1);
+  w=b.width;h=b.height;if(!w||!h)return;
+  full=[Math.round(w*d),Math.round(h*d)];
+  lens=['sound','notes','lock'].map(n=>{const s=$(n),t=s.getBoundingClientRect();return [t.left+t.width/2-b.left-w/2,t.top+t.height/2-b.top-h/2,s.offsetWidth/2]});
+}
+function useScale(k){
+  const a=Math.max(1,Math.round(full[0]*k)),b=Math.max(1,Math.round(full[1]*k));
+  if(cv.width!==a||cv.height!==b){cv.width=a;cv.height=b}
+}
+// how long the GPU needs for one frame, in ms: reading a pixel back makes it finish
+const px=new Uint8Array(4),drain=()=>gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);
+function cost(){drain();const t=performance.now();draw();drain();return performance.now()-t}
+function judge(avg){
+  // Late frames alone do not mean a slow phone: Low Power Mode holds pages to 30 a second. So time the GPU.
+  if(avg<.0205){capped=false;if(fit===1||++calmFor<6)return}
+  calmFor=0;
+  const ms=Math.max(.5,cost());
+  if(avg>=.0205&&ms<13)capped=true;
+  const room=capped?22:13,want=Math.max(.45,Math.min(1,fit*Math.sqrt(room*.85/ms)));
+  if(ms>room||want>fit*1.12||(want===1&&ms<room*.85))fit=want;
+}
+
+/* ---------- sound: hands in grass, wind, soft steps, and a few notes that belong to places in the meadow ---------- */
+/* Sound is on by default, but browsers hold audio back until the first real touch, click or key, and iPhones can
+   take it away again (a call, another app, the lock screen). `on` is the setting, which the button shows;
+   live() is what the audio is really doing. */
+let ac,out,hood,wet,air,airF,click,grain,pull,on=true,starting=null;
+const live=()=>!!(on&&ac&&ac.state==='running'),nap=ms=>new Promise(f=>setTimeout(f,ms));
+const paint=()=>$('sound').setAttribute('aria-pressed',on);
+// 'playback' lets sound through the iPhone silent switch, where Safari supports it, but can pause other music.
+// So it is only used once someone turns sound back on with the button, never by default
+function session(type){try{if(navigator.audioSession)navigator.audioSession.type=type}catch{}}
+function resume(){try{const r=ac.resume();if(r)r.catch(()=>{})}catch{}}
+function drop(c){if(ac===c)ac=air=pull=null;try{c.close().catch(()=>{})}catch{}}
+function build(){
+  const A=self.AudioContext||self.webkitAudioContext;if(!A)return false;
+  const me=ac=new A({latencyHint:'interactive'}),N=k=>ac['create'+k](),n=ac.sampleRate;
+  me.onstatechange=()=>{if(me===ac){wake();late()}};
+  const comp=N('DynamicsCompressor');comp.threshold.value=-16;comp.connect(ac.destination);
+  out=N('Gain');out.gain.value=.9;out.connect(comp);
+  const ir=ac.createBuffer(2,n*2.6,n);
+  for(let c=0;c<2;c++){const d=ir.getChannelData(c);let y=0;for(let i=0;i<d.length;i++){const t=i/d.length;y+=((Math.random()*2-1)-y)*(.5-.42*t);d[i]=y*(1-t)**3.2}}
+  const rv=N('Convolver');rv.buffer=ir;wet=N('Gain');wet.gain.value=.5;wet.connect(rv);rv.connect(out);
+  click=ac.createBuffer(1,n*.03,n);{const d=click.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*(1-i/d.length)**6}
+  grain=ac.createBuffer(1,n,n);{const d=grain.getChannelData(0);for(let i=0;i<n;i++)d[i]=Math.random()*2-1}
+  // wind: deep noise, opened up by speed
+  const nb=ac.createBuffer(1,n*3,n);{const d=nb.getChannelData(0);let y=0;for(let i=0;i<d.length;i++){y=(y+.03*(Math.random()*2-1))/1.02;d[i]=y*3.2}}
+  const ns=N('BufferSource');ns.buffer=nb;ns.loop=true;airF=N('BiquadFilter');airF.type='lowpass';airF.frequency.value=240;
+  air=N('Gain');air.gain.value=0;ns.connect(airF);airF.connect(air);air.connect(out);ns.start();
+  // rustle: thousands of blades sliding past, which is noise in uneven little bursts, not a steady hiss
+  const rb=ac.createBuffer(2,n*4,n);
+  for(let c=0;c<2;c++){
+    const d=rb.getChannelData(c);let e=0,slow=0,a=0,b=0;
+    for(let i=0;i<d.length;i++){
+      if(Math.random()<150/n)e=Math.max(e,.25+Math.random()**3*1.1);e*=1-1/(n*.006);slow+=(Math.random()*2-1-slow)*.0004;
+      const x=Math.random()*2-1;a+=(x-a)*.55;b+=(a-b)*.16;d[i]=(a-b)*(.22+e)*(1+14*slow)*.8;
+    }
+    for(let i=0;i<n*.05;i++){const k=i/(n*.05);d[i]=d[i]*k+d[d.length-Math.floor(n*.05)+i]*(1-k)}
+  }
+  const s=N('BufferSource'),f=N('BiquadFilter'),lv=N('Gain'),pan=ac.createStereoPanner?N('StereoPanner'):N('Gain'),far=N('Gain');
+  s.buffer=rb;s.loop=true;s.loopEnd=3.95;f.type='bandpass';f.frequency.value=2600;f.Q.value=.45;lv.gain.value=0;far.gain.value=.12;
+  s.connect(f);f.connect(lv);lv.connect(pan);pan.connect(out);pan.connect(far);far.connect(wet);s.start();
+  pull={src:s,f,lv,pan};
+  return true;
+}
+// turn sound on from the button. Resolves true once the audio clock is really moving
+function start(){
+  on=true;session('playback');paint();
+  if(starting){if(ac)resume();return starting}
+  return starting=(async()=>{
+    try{
+      if(!ac&&!build())return false;
+      const c=ac,from=c.currentTime;resume();
+      for(const end=performance.now()+2500;performance.now()<end;await nap(25)){
+        if(!on||c!==ac)return false;
+        if(c.state==='running'&&c.currentTime>from)return true;
+      }
+      drop(c);                                // stuck: the next touch gets a fresh one
+    }catch(e){console.error(e);if(ac)drop(ac)}
+    return false;
+  })().finally(()=>starting=null);
+}
+function stop(){on=false;missed=null;if(ac)ac.suspend().catch(()=>{});session('auto');paint()}
+$('sound').onclick=async()=>{
+  if(on)stop();
+  else if(await start())pluck(8,ac.currentTime+.05,.2,0);      // a note, so they can hear that it worked
+};
+// the note button: takes the tune out and leaves the grass, the wind and the steps
+let tune=true;
+$('notes').onclick=()=>{
+  tune=!tune;$('notes').setAttribute('aria-pressed',tune);
+  if(tune&&live())pluck(8,ac.currentTime+.02,.2,0);
+};
+// start audio on a touch, or bring it back after it was taken away. Only a real gesture may create it
+const GESTURES=['touchend','mousedown','click','keydown'];
+function wake(e){
+  if(!on||starting||document.hidden||(e&&e.target.closest&&e.target.closest('#sound')))return;
+  try{if(!ac&&!(e&&GESTURES.includes(e.type)&&build()))return}catch(e){console.error(e);return}
+  if(ac.state!=='running')resume();
+}
+// the very first tap is what lets audio start, so play its sound as soon as it has
+let missed=null;
+function late(){const m=missed;if(!m||!live())return;missed=null;if(performance.now()-m.t<800)m.play()}
+// coming back from another app: Safari can report "running" while the clock stands still
+async function back(){
+  if(!on)return;
+  wake();const c=ac;await nap(700);
+  if(!c||c!==ac||c.state!=='running'||document.hidden)return;
+  const t=c.currentTime;await nap(300);
+  if(c===ac&&c.state==='running'&&!document.hidden&&c.currentTime===t)drop(c);
+}
+const steps=[0,2,4,7,9],roots=[0,0,-3,-3,-5,-5,2,2,-3,0];
+function freq(id){
+  const k=mod(id,960),t=mod(k,22),tri=t<11?t:22-t,deg=tri+Math.floor(hash(k)*3);
+  return 174.61*2**((steps[deg%5]+12*Math.floor(deg/5)+roots[Math.floor(k/24)%10])/12);
+}
+const spot=side=>{const p=ac.createStereoPanner?ac.createStereoPanner():ac.createGain();if(p.pan)p.pan.value=Math.max(-.7,Math.min(.7,side));p.connect(out);return p};
+// a soft, round note, like a thumb piano wrapped in wool
+function pluck(id,t,g,side){
+  const f=freq(id),p=spot(side);p.connect(wet);
+  blip(p,t,f,f,0,g,1.1,.018);blip(p,t,f*2.005,f*2.005,0,g*.2,.6,.014);blip(p,t,f*.5,f*.5,0,g*.28,.9,.03);
+}
+let lastNote=0;
+function note(id){
+  if(!live()||!tune)return;const t=ac.currentTime+.005;if(t-lastNote<.16)return;lastNote=t;
+  pluck(id,t,.13,hash(id)*1.2-.6);
+}
+let foot=1;
+function step_(sp){                                           // running: a soft footfall and the grass it pushes through
+  if(!live())return;foot=-foot;
+  const t=ac.currentTime+.004,a=Math.min(1,sp/26),p=spot(foot*.22);thud(p,t,74+Math.random()*10,.10+.13*a,.16);rub(p,t+.01,2600+1400*a,.05+.07*a,.10);
+}
+function puff(side,big){                                      // a dandelion gives way: a breath, and a glitter of high notes
+  if(!live()){if(on)missed={play:()=>puff(side,big),t:performance.now()};return}
+  const t=ac.currentTime+.003,p=spot(side);p.connect(wet);rub(p,t,1500,.30*big,.32);rub(p,t+.03,5200,.10*big,.5);
+  if(tune){const k=Math.floor(Math.random()*5);for(let i=0;i<4;i++){const f=698.5*2**((steps[(k+i*2)%5]+12*Math.floor((k+i*2)/5))/12);blip(p,t+.04+i*.075,f,f,0,.055*big,.9,.01)}}
+}
+function snip(side){                                          // a stem gives: a small green snap, and three notes opening out
+  if(!live()){if(on)missed={play:()=>snip(side),t:performance.now()};return}
+  const t=ac.currentTime+.003,p=spot(side);p.connect(wet);tap(p,t,'bandpass',1500,1.4,.9);tap(p,t+.02,'bandpass',2900,1.2,.4);rub(p,t+.03,2600,.12,.28);
+  if(tune)[349.2,523.3,698.5].forEach((f,i)=>{blip(p,t+.10+i*.13,f,f,0,.10,1.5,.02);blip(p,t+.10+i*.13,f*2,f*2,0,.018,.7,.02)});
+}
+function clasp(on){                                           // the view settles in, or lets go again: a low, soft pair of notes
+  if(!live())return;const t=ac.currentTime+.003,p=spot(0);p.connect(wet);rub(p,t,900,.14,.22);
+  for(const i of [0,1]){const f=(on?[261.6,174.6]:[174.6,261.6])[i];blip(p,t+i*.11,f,f,0,.09,.7,.02)}
+}
+function patter(a,side){if(!live()){if(on)missed={play:()=>patter(a,side),t:performance.now()};return}const t=ac.currentTime+.002,p=spot(side);rub(p,t,2300,a,.09);rub(p,t+.035,3800,a*.5,.12);thud(p,t,95,a*.5,.1)}
+function blip(to,t,f0,f,slide,a,len,soft=.003){
+  const o=ac.createOscillator(),e=ac.createGain(),g=e.gain;
+  o.frequency.setValueAtTime(f0,t);if(f0!==f)o.frequency.exponentialRampToValueAtTime(f,t+slide);
+  // up along an S curve when soft, so there is no corner to hear as a click
+  g.setValueAtTime(0,t);
+  if(soft<.005)g.linearRampToValueAtTime(a,t+soft);
+  else for(let i=1;i<=8;i++)g.linearRampToValueAtTime(a*(.5-.5*Math.cos(Math.PI*i/8)),t+soft*i/8);
+  g.exponentialRampToValueAtTime(.0001,t+soft+len);
+  o.connect(e);e.connect(to);o.start(t);o.stop(t+soft+len+.02);
+}
+function tap(to,t,type,f,Q,a){
+  const s=ac.createBufferSource(),b=ac.createBiquadFilter(),e=ac.createGain();
+  s.buffer=click;b.type=type;b.frequency.value=f;b.Q.value=Q;e.gain.value=a;s.connect(b);b.connect(e);e.connect(to);s.start(t);
+}
+function rub(to,t,f,a,len){
+  const s=ac.createBufferSource(),b=ac.createBiquadFilter(),e=ac.createGain();
+  s.buffer=grain;b.type='lowpass';b.frequency.value=f;b.Q.value=.4;
+  e.gain.setValueAtTime(0,t);e.gain.linearRampToValueAtTime(a,t+.006);e.gain.exponentialRampToValueAtTime(.0001,t+len);
+  s.connect(b);b.connect(e);e.connect(to);s.start(t,Math.random()*.8,len+.02);
+}
+function thud(to,t,f,a,len){
+  const o=ac.createOscillator(),e=ac.createGain(),p=o.frequency;
+  p.setValueAtTime(f*1.3,t);p.exponentialRampToValueAtTime(f*.88,t+.045);p.exponentialRampToValueAtTime(f,t+.13);
+  e.gain.setValueAtTime(0,t);e.gain.linearRampToValueAtTime(a,t+.007);e.gain.exponentialRampToValueAtTime(.0001,t+len);
+  o.connect(e);e.connect(to);o.start(t);o.stop(t+len+.02);
+}
+
+/* ---------- vibration, where the phone allows it ---------- */
+const buzzer=$('buzz'),ios=/iP(hone|od|ad)/.test(navigator.userAgent);
+let lastBuzz=0;
+function buzz(ms){
+  const t=performance.now();if(t-lastBuzz<45)return;lastBuzz=t;
+  try{if(navigator.vibrate)navigator.vibrate(ms);else if(ios)buzzer.click()}catch{}
+}
+
+/* ---------- the camera ---------- */
+let q=40,vel=0,held=false,wheel=0,time=0,seen=0;              // q: how far along; vel: units a second, ahead is positive
+let low=calm?0:1,lowV=0;                                             // 0 looking down on the grass, 1 down in it and running
+// how swiping feels, all from one number: 0 as it first was, quick to dive; 1 as it is; 2 slower and floatier still
+let feel=1,F;
+function setFeel(f){
+  feel=Math.max(0,Math.min(2,f));const s=Math.max(0,feel-1),m=(a,b)=>a+(b-a)*s;
+  F={old:Math.max(0,1-feel),gain:m(1.5,1),glide:m(1.45,1.95),rub:m(.7,.45),walk:m(.36,.27),stroll:[m(2,3),m(9,12)],run:[m(19,22),m(28,32)],down:m(4.2,2.3),up:m(1.25,.8)};
+}
+setFeel(1);
+let opened=null,sleep=1;                                      // when the first flower was picked; 1 while waiting for that
+// zoom: 0 is where it starts, up is closer, each .69 is twice as large. It stays wherever it is left. Past LOCK the meadow holds still under the hands
+const WIDE=-.3,CLOSE=1.05,LOCK=.3;
+let near=0,nearV=0,nearTo=0,kick=0,kickV=0,locked=false,inside=false,flash=9,anchor=0,lockA=0,lockT=0;   // kick: the little bounce as it locks or lets go; flash: seconds since
+let cam={H:8.4,a:1,T:.5,x:0,roll:0},was=null,moved=0,stride=0;
+//           height, how far it looks down, tan of half the view
+const POSE={run:[1.92,.27,.70],wait:[3.9,1.25,.40]};
+const ease=k=>k*k*(3-2*k),blend=(a,b,k)=>a.map((v,i)=>mixn(v,b[i],k));
+function above(z){const o=Math.max(0,-z/.3),i=Math.max(0,z/CLOSE),T=.49+.02*o-.07*i;return [8.4*.49*Math.exp(-z)/T,.98+.10*o+.26*Math.min(1.1,i),T]}
+function look(){
+  const k=ease(low),[H,a,T]=blend(blend(above(near+kick),POSE.run,k),POSE.wait,ease(sleep)),bob=calm?0:smooth(6,18,Math.abs(seen))*k*(1-sleep);
+  cam={H:H+bob*.07*Math.sin(stride*Math.PI*2),a,T:T*Math.min(1,Math.sqrt(h/(w||1))),x:bob*.05*Math.sin(stride*Math.PI),roll:bob*.006*Math.sin(stride*Math.PI)};   // T: closer on a wide screen
+}
+// the spot in the grass under a point of the screen, from the middle of it
+function under(x,y){
+  const vx=x/(h/2)*cam.T,vy=-y/(h/2)*cam.T,s=Math.sin(cam.a),c=Math.cos(cam.a),dy=c*vy-s,dz=s*vy+c,A=dz*dz/(2*CURVE),C=cam.H-.55,k=dy*dy-4*A*C;
+  const t=k<=0||(dy>=0&&A<1e-6)?14/Math.max(.2,dz):2*C/(-dy+Math.sqrt(k));
+  const z=Math.min(15,dz*t);return {x:cam.x+vx*Math.min(t,15/Math.max(.2,dz)),z};
+}
+
+// and the other way round: where a point above the grass is on the screen
+function seenAt(x,y,z){
+  const s=Math.sin(cam.a),c=Math.cos(cam.a),Y=y-z*z/(2*CURVE)-cam.H,d=Math.max(.2,c*z-s*Y),k=h/2/cam.T/d;return {x:(x-cam.x)*k,y:-(c*Y+s*z)*k};
+}
+
+/* ---------- the grass remembers: a sheet of springs under the blades, which hands push and which swings back ---------- */
+const FC=.16,bend=new Float32Array(128*128*2),push_=new Float32Array(128*128*2);
+let edge=Math.floor((q-2.8)/FC);
+function clearRow(i){const r=(i&127)*256;bend.fill(0,r,r+256);push_.fill(0,r,r+256)}
+function follow(){
+  const n=Math.floor((q-2.8)/FC);
+  if(n>edge)for(let i=Math.max(edge,n-128);i<n;i++)clearRow(i+128);else for(let i=Math.min(edge,n+128)-1;i>=n;i--)clearRow(i);
+  edge=n;
+}
+// a hand at x, z (from the camera) parts the grass and drags the tips along with it
+function press(x,z,r,much,vx,vz,dt){
+  const Z=q+z,i0=Math.max(0,Math.floor((x-r)/FC+64)),i1=Math.min(127,Math.ceil((x+r)/FC+64)),j0=Math.max(edge,Math.floor((Z-r)/FC)),j1=Math.min(edge+127,Math.ceil((Z+r)/FC));
+  for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){
+    const dx=(i+.5-64)*FC-x,dz=(j+.5)*FC-Z,d=Math.hypot(dx,dz)/r;if(d>=1)continue;
+    const f=(1-d*d)**1.5,out_=much*(.35+1.5*Math.min(1,d*2.2))*Math.min(1,(1-d)*2.4)/(d*r+.02),k=((j&127)*128+i)*2,e=1-Math.exp(-dt*30*f);
+    const tx=dx*out_+vx*f,tz=dz*out_+vz*f;
+    push_[k]+=((tx-bend[k])*9-push_[k])*e;push_[k+1]+=((tz-bend[k+1])*9-push_[k+1])*e;bend[k]+=(tx-bend[k])*e;bend[k+1]+=(tz-bend[k+1])*e;
+  }
+}
+function swing(dt){
+  const damp=Math.exp(-dt*3.6);
+  for(let k=0;k<bend.length;k++){const b=bend[k],v=push_[k];if(b===0&&v===0)continue;const n=(v-62*b*dt)*damp;push_[k]=n;bend[k]=b+n*dt;if(Math.abs(b)+Math.abs(n)<.002)bend[k]=push_[k]=0}
+}
+const rip=[[0,0,9,0],[0,0,9,0],[0,0,9,0]];let ri=0;            // rings: x, z in the meadow, age, strength
+const ring=(x,z,a)=>{rip[ri=(ri+1)%3]=[x,q+z,0,calm?a*.3:a]};
+
+/* ---------- flowers, and what floats in the air ---------- */
+const PATCH=1.7,gone=new Map(),FIRST={n:-1,x:0,z0:q+1.0,kind:1,tall:1.25,b:.5,c:.5};   // FIRST: the daisy it all starts with
+let blooms=[],motes=[];
+function plant(){                                             // the ones in sight: the same places always grow the same flowers
+  blooms=[];const wide=Math.ceil((w/h*cam.T*18+1)/PATCH);
+  for(let j=Math.floor((q+16)/PATCH);j>=Math.floor((q-2)/PATCH);j--)for(let i=-Math.min(9,wide);i<=Math.min(9,wide);i++){
+    const n=mod(j,540)*23+i,a=hash(n*1.37);if(a>.40)continue;
+    const b=hash(n+.5),c=hash(n*2.1+7),x=(i+.15+.7*b)*PATCH,z=(j+.15+.7*c)*PATCH-q;if(z<-2||z>16||(Math.abs(x)<1.5&&Math.abs(q+z-FIRST.z0-1)<3))continue;
+    const place=mod(q+z,ROUND)/ROUND*7,kind=a<.17?0:[1,3,2,4,1,1,3][Math.floor(place+b*.8)%7],g=gone.get(n);
+    blooms.push({n,x,z,kind,tall:(kind?1.12:1.34)+.22*c,left:g===undefined?1:kind?0:Math.max(0,1-(time-g)*5),b,c});
+  }
+  {const g=gone.get(-1),z=FIRST.z0-q;if(z>-2&&z<16)blooms.push({...FIRST,z,left:g===undefined?1:0})}
+  blooms.sort((a,b)=>b.z-a.z);
+}
+function blow(f,vx,vz,big){
+  if(f.kind||gone.has(f.n))return false;
+  gone.set(f.n,time);if(gone.size>300)gone.delete(gone.keys().next().value);
+  const n=calm?12:big<1?16:30;
+  for(let i=0;i<n;i++){
+    const a=Math.random()*6.28,b=Math.random()*2-1,c=Math.sqrt(1-b*b),s=.5+Math.random()*1.5;
+    motes.push({x:f.x+.2*Math.cos(a)*c,y:f.tall-f.z*f.z/(2*CURVE)+.2*b,z:q+f.z+.2*Math.sin(a)*c,vx:Math.cos(a)*c*s+vx*.35,vy:Math.abs(b)*s*.8+.5,vz:Math.sin(a)*c*s+vz*.35,s:.12+.05*Math.random(),r:Math.random()*1.4-.7,t:0,life:5+Math.random()*4,kind:0,p:Math.random()*6.28});
+  }
+  while(motes.length>260)motes.shift();
+  puff(f.x/3,big);buzz(big<1?6:12);return true;
+}
+// picking a flower: it comes up towards the eye, turning, and then its petals go with the wind
+function pick(f){
+  if(!f.kind||gone.has(f.n))return false;
+  gone.set(f.n,time);
+  motes.push({x:f.x,y:f.tall-f.z*f.z/(2*CURVE),z:q+f.z,vx:0,vy:0,vz:0,s:f.kind===1?.17:f.kind===4?.21:.15,r:f.b*6,t:0,life:1.5,kind:2+f.kind,p:f.b,x0:f.x,y0:f.tall-f.z*f.z/(2*CURVE),z0:q+f.z});
+  snip(f.x/3);buzz(12);return true;
+}
+function scatter(m){
+  const k=m.kind-2,n=k===1?13:k===4?5:8;
+  for(let i=0;i<n;i++){const a=i/n*6.28+m.r,s=.35+Math.random()*.5;motes.push({x:m.x+Math.cos(a)*m.s*.6,y:m.y,z:m.z+Math.sin(a)*m.s*.6,vx:Math.cos(a)*s,vy:.3+Math.random()*.6,vz:Math.sin(a)*s,s:.075,r:a,t:0,life:4+Math.random()*3,kind:2,p:Math.random()*6.28,hue:k})}
+}
+function drift(dt){
+  let pollen=0;const all=motes;motes=[];
+  const kept=all.filter(m=>{
+    m.t+=dt;
+    if(m.kind>2){const k=smooth(0,1.3,m.t),s=Math.sin(cam.a),c=Math.cos(cam.a),D=2.3,l=.04*D*cam.T;   // to arm's length, in the middle
+      m.x=mixn(m.x0,cam.x,k*.9);m.y=mixn(m.y0,cam.H-s*D+c*l,k);m.z=mixn(m.z0,q+c*D+s*l,k);m.r+=dt*(1.6-1.1*k);if(m.t<m.life)return true;scatter(m);return false}
+    const k=Math.exp(-dt*(m.kind?1:1.7)),breeze=calm?.2:1;
+    m.vx=(m.vx+.30*(1-k)/k)*k-.55*breeze*(1-k);m.vz=m.vz*k-.5*breeze*(1-k);m.vy=m.vy*k+(m.kind===1?.02:m.kind===2?-.34+.2*Math.sin(time*2.1+m.p):.16+.22*Math.sin(time*1.3+m.p))*(1-k);
+    m.x+=m.vx*dt+.12*Math.sin(time*1.7+m.p)*dt;m.y+=m.vy*dt;m.z+=m.vz*dt;m.r+=(m.kind===2?2.2:.5)*Math.sin(time*1.9+m.p)*dt;
+    const z=m.z-q,in_=m.t<m.life&&z>-2.5&&z<17;if(m.kind===1&&in_)pollen++;return in_;
+  });
+  motes=kept.concat(motes);
+  // specks of pollen in the light, so there is always a little something in the air
+  while(pollen++<(calm?8:26)){const z=Math.random()*13+.5;motes.push({x:(Math.random()-.5)*(4+w/h*z*2),y:.8+Math.random()*2.6-z*z/(2*CURVE),z:q+z,vx:0,vy:0,vz:0,s:.022+.03*Math.random(),r:0,t:0,life:4+Math.random()*6,kind:1,p:Math.random()*6.28})}
+}
+
+/* ---------- touch ---------- */
+const at=e=>({x:e.clientX-w/2,y:e.clientY+(iphone?scrollY:0)-h/2});
+const TOP=34;let before=0,beforeT=0,touches=[],hover=null,touched=false,stroke=0,strokeX=0;
+function reach(f,p,dt){                                       // whatever a hand passes: flowers in the way, and how fast it strokes
+  for(const b of blooms)if(!b.kind&&b.left===1&&Math.hypot(b.x-p.x,b.z+.25-p.z)<.52)blow(b,f.vx||0,f.vz||0,1);
+}
+// the first flower: only a tap on it opens the meadow. Until then the grass can be stroked, but nothing moves
+const asleep=()=>opened===null;
+function onFirst(x,y){const p=seenAt(FIRST.x,FIRST.tall,FIRST.z0-q);return Math.hypot(x-p.x,y-p.y)<Math.max(60,h*.09)}
+let wakeAt={x:0,y:0};
+function open_(){
+  if(!asleep())return;wakeAt=seenAt(FIRST.x,FIRST.tall,FIRST.z0-q);opened=time;plant();pick(FIRST_());ring(FIRST.x,FIRST.z0-q,1.1);
+  cv.setAttribute('aria-label',cv.dataset.label);say(4600);   // the view has come up again by then
+}
+const FIRST_=()=>({...FIRST,z:FIRST.z0-q});
+// two fingers: the view goes as near or as far as they like and stays there. Moving in past LOCK also holds it still
+let pinch=null;
+// one tap answers at once; a second right after it brings the view back to where it started, free to move
+let tapT=-1e9,homing=false;
+$('lock').onclick=()=>{
+  if(asleep()||lockA<=.05)return;const t=performance.now(),twice=t-tapT<350;tapT=twice?-1e9:t;touched=true;
+  if(twice)return unzoom();anchor=0;hold_(!locked);
+};
+function unzoom(){if(asleep())return;touched=true;anchor=0;pinch=null;inside=false;if(locked)hold_(false);else{lockT=2.2;patter(.16,0)}if(near!==0)homing=true;nearTo=0}
+const apart=()=>Math.max(30,Math.hypot(touches[0].x-touches[1].x,touches[0].y-touches[1].y)),give=x=>.2*(1-Math.exp(-x/.2));
+function zoom(by){                                            // by: how much wider than at the start, as a logarithm
+  if(asleep())return;homing=false;const z=pinch.from+Math.sign(by)*Math.max(0,Math.abs(by)-.04);
+  nearTo=z>CLOSE?CLOSE+give(z-CLOSE):z<WIDE?WIDE-give(WIDE-z):z;   // it stretches a little past either end, and comes back
+  if(Math.abs(nearTo-pinch.from)>.05)lockT=2.2;                // the lock shows itself as soon as the zoom is meant
+  const now=nearTo>(inside?LOCK-.04:LOCK+.04);if(now!==inside){inside=now;if(locked!==now)hold_(now)}   // only on the way across, so the button has the last word
+}
+function hold_(on){locked=on;lockT=2.2;$('lock').setAttribute('aria-pressed',on);vel=wheel=0;flash=0;if(!calm)kickV+=on?1.5:-1.3;clasp(on);buzz(on?[10,40,14]:10)}
+function settle(){                                            // let go: it stays, just clear of the ends and of the point where it locks
+  if(!pinch)return;pinch=null;nearTo=inside?Math.max(LOCK+.06,Math.min(CLOSE,nearTo)):Math.max(WIDE,Math.min(LOCK-.06,nearTo));if(Math.abs(nearTo)<.04)nearTo=0;
+}
+/* The feel of swiping, on a slider. Nothing on the page points to it: swiping in from the left, about where it waits, pulls it out;
+   swiping it back to the left puts it away. It keeps what it was set to. Up is quicker */
+const bar=$('feel'),tray=$('tray'),barOpen=()=>tray.classList.contains('open'),away=()=>bar.offsetLeft+bar.offsetWidth+14;   // how far off it waits
+function slide(v,quiet){
+  v=Math.max(0,Math.min(1,v));if(Math.abs(v-.5)<.035){if(feel!==1&&!quiet)buzz(8);v=.5}   // it catches a little in the middle
+  setFeel(2-2*v);bar.style.setProperty('--v',v);bar.setAttribute('aria-valuenow',Math.round(v*10));
+}
+slide(.5,true);
+const knob=()=>1-feel/2;
+function showBar(on){if(on!==barOpen())buzz(8);tray.classList.toggle('open',on);if(!on)bar.blur()}
+let hauled=null;                                              // the finger moving the slider in or out
+function pullBar(e){hauled={id:e.pointerId,x0:e.clientX,from:barOpen()?0:-away(),x:0,last:e.clientX,t:performance.now(),v:0};bar.classList.add('drag');moveBar(e)}
+function moveBar(e){
+  const p=hauled,t=performance.now(),x=p.from+e.clientX-p.x0;
+  if(t-p.t>4){p.v+=((e.clientX-p.last)/(t-p.t)-p.v)*.6;p.last=e.clientX;p.t=t}
+  p.x=x>0?14*Math.tanh(x/60):Math.max(x,-away());              // it gives a little past its place
+  bar.style.transform=`translateX(${p.x}px)`;
+}
+function dropBar(kind){
+  const p=hauled;hauled=null;if(performance.now()-p.t>90)p.v=0;
+  // where a flick is heading counts more than where it was let go
+  const on=kind==='pointerup'?-p.x-p.v*160<away()*(p.from?.6:.35):!p.from;
+  bar.classList.remove('drag');bar.style.transform='';showBar(on);
+}
+// is this touch, on the grass, at the edge where the slider waits?
+function byBar(e){const b=tray.getBoundingClientRect();return !asleep()&&!barOpen()&&!hauled&&e.clientX<64&&e.clientY>b.top-40&&e.clientY<b.bottom+20}
+let grab=null;                                                // the finger on the slider, and how far from the knob's middle it took hold
+const along=e=>{const b=bar.getBoundingClientRect();return (b.bottom-60-e.clientY)/Math.max(1,b.height-120)};
+bar.addEventListener('pointerdown',e=>{
+  if(grab||hauled||!barOpen()||(e.pointerType==='mouse'&&e.button))return;
+  const len=bar.offsetHeight-120,off=(along(e)-knob())*len;
+  grab={id:e.pointerId,x:e.clientX,y:e.clientY,on:false,off:Math.abs(off)<26?off/len:0};
+  try{bar.setPointerCapture(e.pointerId)}catch{}
+});
+bar.addEventListener('pointermove',e=>{
+  if(hauled&&e.pointerId===hauled.id)return moveBar(e);
+  if(!grab||e.pointerId!==grab.id)return;
+  if(!grab.on){                                               // up or down sets the feel, sideways puts it away
+    const dx=Math.abs(e.clientX-grab.x),dy=Math.abs(e.clientY-grab.y);if(Math.max(dx,dy)<5)return;
+    if(dx>dy){grab=null;return pullBar(e)}
+    grab.on=true;
+  }
+  slide(along(e)-grab.off);
+});
+for(const n of ['pointerup','pointercancel','lostpointercapture'])bar.addEventListener(n,e=>{
+  if(hauled&&e.pointerId===hauled.id)return dropBar(n);
+  if(!grab||e.pointerId!==grab.id)return;
+  if(!grab.on&&n==='pointerup')slide(along(e)-grab.off);       // a tap jumps there
+  grab=null;
+});
+for(const n of ['touchstart','touchmove'])bar.addEventListener(n,e=>{if(e.cancelable)e.preventDefault()},{passive:false});
+bar.addEventListener('keydown',e=>{
+  if(e.key==='Escape')return showBar(false);
+  const k=knob(),v={ArrowUp:k+.1,ArrowRight:k+.1,ArrowDown:k-.1,ArrowLeft:k-.1,PageUp:k+.3,PageDown:k-.3,Home:0,End:1}[e.key];
+  if(v!==undefined){e.preventDefault();slide(v)}
+});
+cv.addEventListener('pointerdown',e=>{
+  if(e.button||touches.length>=8||touches.some(f=>f.id===e.pointerId))return;
+  try{cv.setPointerCapture(e.pointerId)}catch{}
+  const p=at(e),g=under(p.x,p.y),now=performance.now(),hard=Math.min(1,Math.abs(vel)/22);
+  touches.push({id:e.pointerId,x:p.x,y:p.y,x0:p.x,y0:p.y,g,vx:0,vz:0,way:0,trail:[[now,0]],t:now,still:Math.abs(vel)<3,in_:0,first:asleep()&&onFirst(p.x,p.y),edge:!touches.length&&byBar(e)});
+  if(hard>.15)ring(g.x,g.z,.7*hard);
+  if(touches.length===1){before=vel;beforeT=now}
+  if(touches.length===2){pinch={size:apart(),from:near};nearTo=near}
+  if(!asleep())touched=true;
+  vel=0;held=true;hover=null;patter(.11+.15*hard,g.x/3);buzz(8+hard*10);
+});
+cv.addEventListener('pointermove',e=>{
+  if(hauled&&e.pointerId===hauled.id)return moveBar(e);
+  const p=at(e),f=touches.find(f=>f.id===e.pointerId);
+  if(!f){if(e.pointerType==='mouse'&&!e.buttons){const g=under(p.x,p.y);hover={x:p.x,y:p.y,px:hover?hover.px:g.x,pz:hover?hover.pz:q+g.z,vx:hover?hover.vx:0,vz:hover?hover.vz:0}}return}
+  if(f.edge){                                                 // it may be reaching for the hidden slider
+    const dx=p.x-f.x0,up=Math.abs(p.y-f.y0);
+    if(touches.length>1||up>14||dx<-14)f.edge=false;
+    else if(dx>10&&dx>1.5*up){lift(f.id,'cancel');return pullBar(e)}
+  }
+  const a=under(f.x,f.y),b=under(p.x,p.y),dz=b.z-a.z,t=performance.now();
+  f.x=p.x;f.y=p.y;if(Math.hypot(p.x-f.x0,p.y-f.y0)>10)f.still=false;
+  if(pinch&&touches.length>1&&(f===touches[0]||f===touches[1])){anchor=(touches[0].y+touches[1].y)/2;zoom(Math.log(apart()/pinch.size))}
+  if(asleep()||locked||pinch)return;                          // held still: the hand moves through the grass, not the grass under the hand
+  f.way+=dz;f.trail.push([t,f.way]);while(f.trail.length>2&&t-f.trail[0][0]>90)f.trail.shift();
+  q-=dz;                                                      // the meadow stays under the finger
+});
+function lift(id,kind){
+  const f=touches.find(f=>f.id===id);if(!f)return;const now=performance.now(),two=!!pinch;
+  touches=touches.filter(o=>o!==f);
+  if(asleep()){if(!touches.length)held=false;pinch=null;if(kind==='pointerup'&&f.first&&onFirst(f.x,f.y))open_();return}
+  if(kind==='pointerup'&&f.still&&!two&&now-f.t<350){
+    const g=under(f.x,f.y),near_=blooms.filter(b=>b.kind&&b.left).map(b=>{const p=seenAt(b.x,b.tall,b.z);return [Math.hypot(p.x-f.x,p.y-f.y),b]}).sort((a,b)=>a[0]-b[0])[0];
+    if(near_&&near_[0]<34)pick(near_[1]);
+    ring(g.x,g.z,.9);patter(.17,g.x/3);buzz(10);
+  }
+  if(touches.length<2)settle();
+  if(touches.length){for(const o of touches){o.still=false;o.way=0;o.trail=[[now,0]]}return}
+  held=false;if(locked||two)return;
+  const [t0,w0]=f.trail[0],dt=(now-t0)/1000;
+  if(kind==='pointerup'&&dt>.008&&dt<.16){let v=-(f.way-w0)/dt*F.gain;if(v*before>0&&now-beforeT<420)v+=before*.75;   // repeated flicks build up
+    if(Math.abs(v)>2)vel=Math.max(-TOP,Math.min(TOP,v))}
+}
+for(const n of ['pointerup','pointercancel','lostpointercapture'])cv.addEventListener(n,e=>hauled&&e.pointerId===hauled.id?dropBar(n):lift(e.pointerId,n));
+cv.addEventListener('pointerleave',()=>hover=null);
+const letGo=()=>{if(hauled)dropBar('cancel');grab=null;for(const f of [...touches])lift(f.id,'cancel');hover=null};
+addEventListener('blur',letGo);
+for(const n of ['touchstart','touchmove'])cv.addEventListener(n,e=>{if(e.cancelable)e.preventDefault()},{passive:false});
+// the same zoom on a trackpad: Safari on a Mac tells of gestures, other browsers of a wheel with ctrl held
+let pad=0;
+function padZoom(by){if(asleep()||touches.length)return;touched=true;if(!pinch)pinch={size:1,from:nearTo};anchor=0;zoom(by);clearTimeout(pad);pad=setTimeout(settle,180)}
+addEventListener('gesturestart',e=>e.preventDefault(),{passive:false});
+addEventListener('gesturechange',e=>{e.preventDefault();padZoom(Math.log(e.scale||1))},{passive:false});
+let padSum=0,padT=0;
+for(const n of GESTURES)addEventListener(n,wake,true);
+addEventListener('contextmenu',e=>e.preventDefault());
+cv.addEventListener('wheel',e=>{
+  e.preventDefault();const t=performance.now();
+  if(e.ctrlKey){if(t-padT>250)padSum=0;padT=t;padSum-=e.deltaY*.012;return padZoom(padSum)}
+  if(asleep()||locked)return;
+  touched=true;wheel=Math.max(-14,Math.min(14,wheel+e.deltaY*(e.deltaMode===1?18:e.deltaMode===2?h:1)/75));
+},{passive:false});
+addEventListener('keydown',e=>{
+  const go=e.key===' '||e.key==='Enter';if(e.target.closest&&e.target.closest('button')&&go)return;
+  if(asleep()){if(go&&!e.repeat){e.preventDefault();open_()}return}
+  if(e.target===bar)return;
+  if((e.key==='['||e.key===']')&&!e.metaKey&&!e.ctrlKey&&!e.altKey){showBar(true);return slide(knob()+(e.key===']'?.1:-.1))}   // for those who cannot swipe
+  if(e.key==='0'&&!e.metaKey&&!e.ctrlKey&&!e.altKey)return unzoom();
+  if((e.key==='+'||e.key==='='||e.key==='-')&&!e.metaKey&&!e.ctrlKey&&!e.altKey){touched=true;pinch={size:1,from:nearTo};anchor=0;zoom(e.key==='-'?-.29:.29);return settle()}
+  const k={ArrowUp:5,ArrowDown:-5,PageUp:16,PageDown:-16,' ':e.shiftKey?-16:16}[e.key];
+  if(k){e.preventDefault();touched=true;if(!locked)vel=Math.max(-TOP,Math.min(TOP,vel+k))}
+});
+
+/* ---------- the word in the corner ---------- */
+const word=$('word');let wordAt=null;
+const say=ms=>setTimeout(()=>word.classList.add('on'),ms);
+word.addEventListener('pointerdown',e=>wordAt=[e.clientX,e.clientY]);
+word.addEventListener('click',e=>{
+  if(wordAt&&e.detail&&Math.hypot(e.clientX-wordAt[0],e.clientY-wordAt[1])>12)return e.preventDefault();   // a swipe that began on it
+  word.classList.add('lit');
+  if(self!==top||e.metaKey||e.ctrlKey||e.shiftKey||e.button)return void setTimeout(()=>word.classList.remove('lit'),900);   // it opens somewhere else, and this page stays
+  e.preventDefault();setTimeout(()=>location.assign(word.href),430);   // time to see the line being drawn
+});
+addEventListener('pageshow',()=>word.classList.remove('lit'));
+
+/* ---------- one frame ---------- */
+let sweep=0,sweepV=0,beat=Math.floor(q/2.6),lastStep=0,idle=0;
+function frame(dt){
+  time+=dt;const since=asleep()?0:time-opened;
+  if(wheel){const m=wheel*(1-Math.exp(-dt*9));q+=m;wheel-=m;if(Math.abs(wheel)<.004)wheel=0}
+  if(!held){
+    vel*=Math.exp(-dt/F.glide);vel-=Math.sign(vel)*Math.min(Math.abs(vel),dt*F.rub);q+=vel*dt;
+    if(!touched&&!calm&&!asleep())q+=dt*smooth(.3,1.6,since)*(.45+1.9*smooth(5,2,since));   // until someone touches it, a slow walk
+  }
+  const raw=(q-from0)/dt;from0=q;seen+=(raw-seen)*(1-Math.exp(-dt*14));const sp=Math.abs(seen);
+  // speed pulls the camera down into the grass; coming to rest lifts it out again
+  // an ordinary swipe leaves it at walking height; only a fast one, or a few in a row, takes it all the way down. It starts and lands softly
+  const want=calm?.3*smooth(3,14,sp):asleep()||(!touched&&since<2.6)?1:locked?0:mixn(F.walk*smooth(...F.stroll,sp)+(1-F.walk)*smooth(...F.run,sp),smooth(3,14,sp),F.old)*(held?.45:1);
+  const w0=want>low?F.down:touched?F.up:1.5,first_=(want-low)*(1-Math.exp(-dt*(want>low?2.6:touched?1.25:.95)));
+  for(let i=0;i<4;i++){const d=dt/4;lowV+=(w0*w0*(want-low)-2*w0*lowV)*d;low+=lowV*d*(1-F.old)}low+=first_*F.old;
+  if(low<0||low>1){low=low<0?0:1;lowV=0}
+  sleep=asleep()?1:Math.max(0,1-since/(calm?.8:2.0));
+  stride+=dt*Math.min(3.4,1.3+sp*.07);
+  // the zoom keeps up with the fingers, and lands on a spring. What is between them stays where it is on the screen
+  const z0=near,k0=kick;flash+=dt;
+  if(pinch){near+=(nearTo-near)*(1-Math.exp(-dt*24));nearV=Math.max(-2.6,Math.min(2.6,(near-z0)/dt))}
+  else for(let i=0;i<4;i++){const d=dt/4;nearV+=((homing?46:170)*(nearTo-near)-(calm?26:homing?11.5:15)*nearV)*d;near+=nearV*d}
+  for(let i=0;i<4;i++){const d=dt/4;kickV-=(230*kick+11*kickV)*d;kick+=kickV*d}
+  if(Math.abs(nearTo-near)+Math.abs(nearV)*.1<.0004){near=nearTo;nearV=0;homing=false}if(Math.abs(kick)+Math.abs(kickV)*.1<.0004)kick=kickV=0;
+  if((near!==z0||kick!==k0)&&!asleep()){const n=near,k=kick,y=anchor*(1-ease(low));near=z0;kick=k0;look();const a=under(0,y).z;near=n;kick=k;look();const d=a-under(0,y).z;q+=d;from0+=d}
+  look();
+  // travelling combs the whole meadow back, and it sways through when you stop
+  const goal=-1.05*Math.tanh(seen/15)*(calm?.35:1),n=Math.max(1,Math.ceil(dt/.009));
+  for(let i=0;i<n;i++){const d=dt/n;sweepV+=(48*(goal-sweep)-4.6*sweepV)*d;sweep+=sweepV*d}
+  follow();
+  let fast=0,side=0;
+  for(const f of touches){
+    const g=under(f.x,f.y),k=1-Math.exp(-dt*18);f.vx+=((g.x-f.g.x)/dt-f.vx)*k;f.vz+=((g.z-f.g.z)/dt-f.vz)*k;f.g=g;f.in_=Math.min(1,f.in_+dt*9);
+    press(g.x,g.z,.98*Math.exp(-.6*near),1.25*f.in_,Math.max(-1.3,Math.min(1.3,f.vx*.13)),Math.max(-1.3,Math.min(1.3,f.vz*.13)),dt);reach(f,g);
+    fast=Math.max(fast,Math.hypot(f.vx,f.vz));side=g.x;
+  }
+  if(hover&&!held){                                           // a mouse strokes without pressing
+    const g=under(hover.x,hover.y),k=1-Math.exp(-dt*18),z=q+g.z;hover.vx+=((g.x-hover.px)/dt-hover.vx)*k;hover.vz+=((z-hover.pz)/dt-hover.vz)*k;hover.px=g.x;hover.pz=z;
+    const v=Math.hypot(hover.vx,hover.vz);if(sp<4){press(g.x,g.z,.72,.8*smooth(.1,2,v),Math.max(-1,Math.min(1,hover.vx*.09)),Math.max(-1,Math.min(1,hover.vz*.09)),dt);if(v>1.5)reach(hover,g);fast=Math.max(fast,v*.7);side=g.x}
+  }
+  if(low>.35&&sp>4){                                          // running parts it down the middle
+    press(0,1.25,1.15,1.5*smooth(.35,.8,low),0,.3*Math.sign(seen),dt);
+    for(const b of blooms)if(!b.kind&&b.left===1&&b.z<2.6&&Math.abs(b.x)<1.0)blow(b,(b.x>0?2:-2),seen*.8,.55);
+  }
+  for(let i=0;i<n;i++)swing(dt/n);
+  for(const r of rip)r[2]+=dt;
+  drift(dt);plant();
+  // sound follows what moves
+  const mark=Math.floor(q/2.6);if(mark!==beat){note(mark);if(sp>2)buzz(4);beat=mark}
+  if(sp>7&&Math.floor(stride*2)!==lastStep)step_(sp);lastStep=Math.floor(stride*2);
+  stroke+=(fast-stroke)*(1-Math.exp(-dt*(fast>stroke?26:7)));strokeX+=(side-strokeX)*(1-Math.exp(-dt*10));
+  if(pull&&live()){
+    const t=ac.currentTime,brush=1-Math.exp(-stroke*.17),rush=1-Math.exp(-sp*.055),gust=(calm?.3:1)*(.5+.5*Math.sin(time*.43)*Math.sin(time*.17+1));
+    pull.lv.gain.setTargetAtTime(.012+.022*gust+.42*brush+.34*rush,t,.04);pull.f.frequency.setTargetAtTime(1900+1500*brush+1700*rush,t,.06);
+    if(pull.pan.pan)pull.pan.pan.setTargetAtTime(Math.max(-.6,Math.min(.6,strokeX/3))*brush*(1-rush),t,.05);
+    air.gain.setTargetAtTime(.035+.03*gust+Math.min(.42,(sp/34)**1.3*.5),t,.09);airF.frequency.setTargetAtTime(190+90*gust+sp*24,t,.09);
+  }
+  const there=(held&&!asleep()&&!locked)||sp>3?0:1;
+  if(vis!==there){vis+=(there-vis)*(1-Math.exp(-dt*7));if(Math.abs(vis-there)<.01)vis=there;$('sound').style.opacity=$('notes').style.opacity=bar.style.opacity=.12+.88*vis}
+  // the lock stays while it holds; let go, it waits a moment and fades to nothing
+  if(!pinch)lockT=Math.max(0,lockT-dt);
+  const shown=locked||lockT>0||(lockA>0&&document.activeElement===$('lock')&&$('lock').matches(':focus-visible'))?1:0,a0=lockA;
+  lockA+=(shown-lockA)*(1-Math.exp(-dt*(shown?10:3.2)));if(Math.abs(shown-lockA)<.01)lockA=shown;
+  if(lockA!==a0){const s=$('lock').style;s.opacity=lockA;s.visibility=lockA?'visible':'hidden'}
+  idle=held||sp>.6||hover||(!touched&&!asleep())?0:idle+dt;
+  skyline();
+}
+let from0=q,skyT=0,sky_='';
+// iOS tints its strip behind the clock with the page's background, so keep that close to the top of the picture
+function skyline(){
+  if(!home||time-skyT<.15)return;skyT=time;
+  const i=Math.floor(mod(q+12,ROUND)/ROUND*7)*9,a=smooth(.35,.75,low)*(1-ease(sleep));
+  const c=[0,1,2].map(j=>Math.round(255*mixn(Math.min(1,(inks[i+3+j]*.75+.12))**(1/2.2)*.86,[.70,.80,.80][j],a))),t=`rgb(${c})`;
+  if(t!==sky_)document.documentElement.style.setProperty('--top',sky_=t);
+}
+const flat=new Float32Array(8*400);
+function share_(P){
+  const u=P.u;gl.useProgram(P.p);
+  gl.uniform4f(u.Cam,cam.H,cam.a,cam.T,w/h);gl.uniform4f(u.Cam2,cam.x,cam.roll,mod(time,2000),calm?.35:1);
+  if(u.Q)gl.uniform1f(u.Q,mod(q,ROUND));if(u.Pal)gl.uniform3fv(u.Pal,inks);
+  if(u.F){gl.uniform1i(u.F,0);gl.uniform4f(u.Fo,mod(q/FC,128),sweep,0,0);gl.uniform4fv(u.Rip,rip.flatMap(([x,z,t,a])=>[x,z-q,t,a*Math.exp(-t*1.5)]))}
+  if(u.Px)gl.uniform1f(u.Px,2*cam.T/fbo.b);
+  return u;
+}
+function crowd(P,rows,part,n){                                // flowers and floating things: a list of eight numbers each
+  if(!rows.length)return;const u=share_(P);if(u.Part)gl.uniform1i(u.Part,part);
+  const m=Math.min(400,rows.length);for(let i=0;i<m;i++)flat.set(rows[i],i*8);
+  gl.bindVertexArray(flock);gl.bindBuffer(gl.ARRAY_BUFFER,flockBuf);gl.bufferData(gl.ARRAY_BUFFER,flat.subarray(0,m*8),gl.DYNAMIC_DRAW);
+  gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,n,m);gl.bindVertexArray(null);
+}
+let blades=0;
+function draw(){
+  const W=cv.width,H=cv.height;buffers(W,H);
+  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,field);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,128,128,gl.RG,gl.FLOAT,bend);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,fbo.many);gl.viewport(0,0,W,H);gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);
+  gl.depthMask(true);gl.clear(gl.DEPTH_BUFFER_BIT);gl.disable(gl.DEPTH_TEST);
+  share_(prog.back);gl.drawArrays(gl.TRIANGLES,0,3);
+  // blades, nearest first, in bands only as wide as the view is there
+  gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
+  const u=share_(prog.blade),base=Math.floor(q/CELL),s=Math.sin(cam.a),c=Math.cos(cam.a);gl.uniform2f(u.Cell,CELL,q-base*CELL);blades=0;
+  const top=under(0,-h/2).z,first=Math.floor((Math.max(-2.7,under(0,h/2).z-1.5))/CELL),last=Math.ceil(Math.min(17.5,low>.3?17.5:top+2.4)/CELL);
+  for(let r=first;r<last;r+=14){
+    const z=(r+14)*CELL,deep=Math.max(1,c*z+s*(cam.H+z*z/(2*CURVE))),cols=2*Math.ceil((deep*cam.T*w/h+.75)/CELL),n=cols*Math.min(14,last-r);
+    gl.uniform4i(u.Band,r,cols,mod(base,TURF),0);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,11,n);blades+=n;
+  }
+  const list=blooms.map(f=>[f.x,f.z,mod(q+f.z,ROUND),f.kind,f.tall,f.left,f.b,f.c]);
+  crowd(prog.bloom,list,0,12);
+  gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ZERO,gl.ONE);gl.depthMask(false);
+  crowd(prog.bloom,list,1,4);
+  crowd(prog.float,motes.map(m=>[m.x,m.y,m.z-q,m.s,m.r,m.kind,m.kind>2?1:smooth(0,m.kind===1?1:.1,m.t)*smooth(m.life,m.life-1.5,m.t),m.hue||0]),0,4);
+  gl.depthMask(true);gl.disable(gl.BLEND);gl.disable(gl.DEPTH_TEST);
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER,fbo.many);gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,fbo.one);
+  gl.blitFramebuffer(0,0,W,H,0,0,W,H,gl.COLOR_BUFFER_BIT,gl.NEAREST);gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER,[gl.COLOR_ATTACHMENT0,gl.DEPTH_ATTACHMENT]);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.bindTexture(gl.TEXTURE_2D,fbo.tex);
+  const l=share_(prog.lens),o=was||cam;gl.uniform1i(l.I,0);gl.uniform2f(l.R,w,h);gl.uniform4fv(l.Lens,lens.flatMap((b,i)=>[...b,i<2?vis:lockA]));
+  gl.uniform4f(l.Was,o.H,o.a,o.T,w/h);gl.uniform4f(l.Was2,o.x,o.roll,moved,0);gl.uniform1f(l.Shut,calm?.4:.95);
+  const t=asleep()?0:time-opened,f=asleep()?seenAt(FIRST.x,FIRST.tall,FIRST.z0-q):wakeAt;
+  gl.uniform4f(l.Wake,f.x,f.y,(asleep()||calm?46:46+430*t+260*t*t),asleep()?1:calm?smooth(.9,0,t):t<3?1:0);
+  // the rim of what can be seen: in an iPhone tab the picture goes on behind the bars
+  const up=iphone?over*.6:0,down=iphone?over*.4:0;gl.uniform4f(l.Edge,(up-down)/2,(h-up-down)/2,Math.min(44,w*.12),time*.7);
+  const g=Math.exp(-flash*2.3)*smooth(0,.09,flash),rest_=locked?.13*smooth(.2,1.4,flash):0;   // held, a trace of the light stays on
+  const pull_=calm?0:Math.exp(-flash*5)*smooth(0,.07,flash);
+  gl.uniform4f(l.Glow,(locked?.95:.72)*g+rest_,locked?26+36*smooth(0,.8,flash):56-34*smooth(0,.7,flash),pull_*(locked?4.2:2.6),locked?1.7*smooth(.1,.9,flash):1.7*Math.max(0,1-flash*3)*(flash<1?1:0));
+  gl.drawArrays(gl.TRIANGLES,0,3);
+}
+let last=0,skip=false;
+function loop(t){
+  requestAnimationFrame(loop);
+  const real=(t-last)/1000;if(!ok||!w||real<=0){last=t;return}
+  if(idle>12&&(skip=!skip))return;                            // nobody is touching it: half the frames will do for the wind
+  last=t;const dt=Math.min(real,.05),q0=q0_;frame(dt);moved=q-q0;q0_=q;
+  // the smear covers one frame at 60 a second, however long this one took
+  const k=Math.min(1,.0167/dt);moved*=k;if(was)for(const n in was)was[n]=mixn(cam[n],was[n],k);
+  useScale(fit);draw();was={...cam};
+  if(real<.6&&idle<=12&&++count>0){sum+=real;if(count>=30||(count>4&&sum>.8)){judge(sum/count);sum=count=0}}
+}
+let q0_=q;
+if(gl){
+  try{
+    if(iphone){history.scrollRestoration='manual';for(const n of ['resize','orientationchange','pageshow','load'])addEventListener(n,bleed);addEventListener('scroll',hold)}
+    bleed();setup();size();look();addEventListener('resize',size);
+    const ro=new ResizeObserver(size);ro.observe(cv);
+    cv.addEventListener('webglcontextlost',e=>{e.preventDefault();ok=false});
+    cv.addEventListener('webglcontextrestored',()=>setup());
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)letGo();if(!document.hidden)back();else if(ac)ac.suspend().catch(()=>{})});
+    addEventListener('pageshow',back);addEventListener('focus',wake);
+    requestAnimationFrame(loop);
+  }catch(e){console.error(e);$('fail').hidden=false}
+}else $('fail').hidden=false;
+}
+</script>
+</body></html>
