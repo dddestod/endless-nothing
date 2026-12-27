@@ -13,3 +13,5 @@ to run it yourself, download `index.html` and open it in a browser.
 ## credits
 
 code written with claude.
+
+© 2026 dddestod. All rights reserved.
