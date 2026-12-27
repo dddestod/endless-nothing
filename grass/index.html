@@ -76,6 +76,7 @@ uniform vec4 Cam;   // height, how far it looks down, tan of half the view, widt
 uniform vec4 Cam2;  // sideways, roll, time, how much the wind blows
 uniform float Q;    // how far we have come, mod ROUND
 uniform vec3 Pal[21];
+uniform vec2 Night;  // 0 by day, 1 by night; how much of the dusk between them shows
 const float ROUND=936.,CURVE=64.;   // the meadow repeats after ROUND; radius of the hill
 float drop(float z){return -z*z/(2.*CURVE);}
 vec4 view(vec3 p){
@@ -104,8 +105,26 @@ void tint(vec2 w,out vec3 a,out vec3 b,out vec3 c){
   a=mix(Pal[i*3],Pal[j*3],f);b=mix(Pal[i*3+1],Pal[j*3+1],f);c=mix(Pal[i*3+2],Pal[j*3+2],f);
 }
 const vec3 SUN=vec3(-.42,.50,.757);
+vec3 moonAt(){return normalize(vec3(.150,.150-.34*(1.-Night.x),1.));}   // it rises as the light goes
+const vec3 MOON=vec3(.27,.72,.64);   // where its light comes from: higher than it looks, so it reaches down into the grass
+vec3 nightSky(vec3 d){
+  float up=d.y+.22,m=max(0.,dot(d,moonAt())),cl=noise(vec2(d.x*2.+Cam2.z*.006,d.y*8.)+3.,900)*.6+noise(vec2(d.x*4.6+Cam2.z*.01,d.y*20.),900)*.4;
+  vec3 c=mix(vec3(.034,.075,.135),vec3(.013,.030,.082),smoothstep(.05,.42,up));c=mix(c,vec3(.006,.013,.042),smoothstep(.30,.80,up));
+  c+=vec3(.030,.043,.068)*smoothstep(.48,.80,cl)*smoothstep(.12,.32,up)*(.30+2.4*pow(m,18.));
+  return c+vec3(.34,.42,.52)*(.085*pow(m,26.)+.34*pow(m,330.));
+}
+// grass and petals by moonlight: most of the colour goes, what is left turns blue
+vec3 moonlit(vec3 c){return mix(vec3(dot(c,vec3(.3,.6,.1)))*vec3(.62,.92,1.22),c*vec3(.55,.95,.95),.42);}
+vec3 daySky(vec3 d);
 vec3 sky(vec3 d){
-  d=normalize(d);float up=d.y+.22,g=max(0.,dot(d,normalize(vec3(-.30,-.02,1.))));
+  d=normalize(d);if(Night.x<=0.)return daySky(d);vec3 b=nightSky(d);if(Night.x>=1.)return b;
+  vec3 a=daySky(d);float n=Night.x,up=d.y+.22;
+  // on the way: the gold sinks, rose and violet come up behind it, and the top goes blue first
+  a=mix(a,mix(vec3(.62,.27,.20),vec3(.17,.12,.27),smoothstep(.10,.55,up)),Night.y*.8);
+  return mix(a,b,smoothstep(0.,1.,clamp(n*1.35-.35+.5*smoothstep(.15,.8,up)*n,0.,1.)));
+}
+vec3 daySky(vec3 d){
+  float up=d.y+.22,g=max(0.,dot(d,normalize(vec3(-.30,-.02,1.))));
   vec3 c=mix(vec3(.74,.38,.17),vec3(.34,.36,.35),smoothstep(.0,.34,up));c=mix(c,vec3(.06,.17,.28),smoothstep(.20,.85,up));
   float cl=noise(vec2(d.x*2.2+Cam2.z*.006,d.y*9.)+3.,900)*.6+noise(vec2(d.x*5.+Cam2.z*.01,d.y*23.),900)*.4;   // thin evening cloud
   c=mix(c,vec3(.80,.42,.28),smoothstep(.50,.80,cl)*.6*smoothstep(.05,.25,up)*smoothstep(1.,.5,up));
@@ -167,9 +186,17 @@ void main(){
   vec3 c=t<.5?mix(A,B,smoothstep(0.,.5,t)):mix(B,D,smoothstep(.45,1.,t));
   float deep=mix(.25,1.,smoothstep(0.,.62,t+.30*M.z));   // dark down between the roots; flattened grass lets light in
   float cloud=mix(.70,1.08,smoothstep(.3,.62,noise(vec2(P.x,mod(P.z+Q,ROUND))*.125+vec2(Cam2.z*.05,-Cam2.z*.03),117)));
+  vec3 base=c;
   vec3 l=vec3(1.,.93,.78)*(.30+.95*lit*lit)+vec3(.13,.19,.24);
   c=c*l*deep*cloud;c+=D*through*t*t*.55*cloud;
   vec3 h=normalize(v+SUN);c+=vec3(1.,.95,.82)*pow(max(0.,dot(n,h)),26.)*.20*t*cloud*(1.+1.6*smoothstep(.5,.85,M.y));
+  if(Night.x>0.){                                         // the moon: silver along the tips, the roots nearly lost
+    float ml=.5+.5*dot(n,MOON),back=pow(max(0.,dot(-v,MOON)*.5+.5),3.),dark=mix(.10,1.,smoothstep(.05,.80,t+.30*M.z)),shade=mix(.42,1.12,smoothstep(.30,.62,noise(vec2(P.x,mod(P.z+Q,ROUND))*.125+vec2(Cam2.z*.05,-Cam2.z*.03),117)));
+    vec3 m=moonlit(base)*(vec3(.034,.050,.086)+vec3(.33,.43,.56)*ml*ml)*dark*shade*(1.+.9*t*t);
+    m+=moonlit(D)*back*t*t*vec3(.20,.27,.34)*shade+vec3(.60,.78,1.)*pow(max(0.,dot(n,normalize(v+MOON))),22.)*.19*t*t*shade*(1.+1.3*smoothstep(.5,.85,M.y));
+    if(Night.x<1.)c=mix(c,c*vec3(.92,.60,.66),Night.y*.55);
+    c=mix(c,m,1.-pow(1.-Night.x,1.7));                    // the ground loses the light before the sky does
+  }
   c*=1.-.13*smoothstep(.35,0.,abs(S.y))*t;                // the rib down the middle
   float far=smoothstep(7.,25.,dist);c=mix(c,sky(-v)*.92,far*far*.85);
   o=vec4(tone(c),1.);
@@ -179,10 +206,23 @@ void main(){
 <script id="back" type="x-shader/x">
 out vec2 n;void main(){n=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);gl_Position=vec4(n,.9999,1.);}
 ----
-in vec2 n;out vec4 o;
+uniform vec2 R;in vec2 n;out vec4 o;
 void main(){
   vec3 d=ray(n),c=sky(d);float t=hit(d,0.);
-  if(t>0.){vec3 a,b,e;tint(vec2(d.x*t,mod(d.z*t+Q,ROUND)),a,b,e);float far=smoothstep(7.,25.,t*length(d));vec3 g=mix(mix(a*.16,b*.8,smoothstep(8.,17.,t)),c*.92,far*far*.85);c=mix(g,c,smoothstep(.62,.97,t*d.z/sqrt(2.*CURVE*Cam.x)));}   // the far edge melts into the sky
+  if(Night.x>.3&&(t<=0.||t>9.)){
+    float on=smoothstep(.5,1.,Night.x),up=normalize(d).y+.22;vec2 p=d.xy/max(.2,d.z);
+    for(int i=0;i<2;i++){                                 // stars: a few bright ones over many faint ones
+      vec2 g=p*(i==0?15.:34.)+float(i)*7.3,k=floor(g);vec4 r=rnd(int(k.x),int(k.y),20+i);
+      if(r.x<(i==0?.30:.42)){
+        vec2 q=(g-k-.5-(r.yz-.5)*.7)/(i==0?15.:34.);float big=max(1.8*Cam.z/R.y,(i==0?.0024:.0013)*(.7+.6*r.w)),f=exp(-dot(q,q)/(big*big)*1.4);
+        c+=mix(vec3(.72,.84,1.),vec3(1.,.88,.70),step(.72,r.w))*f*(i==0?.62:.26)*(.35+.65*r.y)*(.78+.22*sin(Cam2.z*(1.+2.*r.z)+r.w*40.))*on*smoothstep(.06,.34,up);
+      }
+    }
+    vec3 m=moonAt(),mu=normalize(vec3(m.z,0.,-m.x)),dn=normalize(d);vec2 o=vec2(dot(dn,mu),dot(dn,cross(m,mu)))/.038;float l=length(o),e=3.*Cam.z/R.y/.038;if(dot(dn,m)<.5)l=9.;   // the moon, with its soft grey seas
+    float seas=smoothstep(.35,.75,noise(o*1.7+vec2(11.3,4.2),900)*.65+noise(o*3.9+2.,900)*.35);
+    c=mix(c,vec3(.93,.92,.84)*(1.-.30*seas)*(1.-.16*l*l),smoothstep(1.+e,1.-e,l)*smoothstep(.3,.75,Night.x)*.96);
+  }
+  if(t>0.){vec3 a,b,e;tint(vec2(d.x*t,mod(d.z*t+Q,ROUND)),a,b,e);float far=smoothstep(7.,25.,t*length(d));vec3 g=mix(a*.16,b*.8,smoothstep(8.,17.,t));if(Night.x>0.)g=mix(g,moonlit(g)*vec3(.17,.21,.25),Night.x);g=mix(g,c*.92,far*far*.85);c=mix(g,c,smoothstep(.62,.97,t*d.z/sqrt(2.*CURVE*Cam.x)));}   // the far edge melts into the sky
   o=vec4(tone(c),1.);
 }
 </script>
@@ -210,7 +250,7 @@ void main(){
   vec3 c;float al=1.;
   if(Part==0)c=G*(.35+.75*S.x);
   else{
-    float d=length(S),an=atan(S.y,S.x)+K.z*6.28,e=fwidth(d)*1.2;
+    float shut=K.x<.5?0.:Night.x,d=length(S)*(1.+.30*shut),an=atan(S.y,S.x)+K.z*6.28,e=fwidth(d)*1.2;
     if(K.x<.5){
       // a clock of seeds: fine hairs, a paler rim, a brown heart
       float hair=.5+.5*cos(an*26.+sin(d*17.+K.w*9.)*1.1),ring=.5+.5*cos(d*30.-an*3.),puff=smoothstep(1.,.80,d);
@@ -225,6 +265,7 @@ void main(){
       c=mix(pal*(.55+.5*smoothstep(.15,.9,d))*(.82+.18*pet),mid*(1.1-.5*d),heart);
     }
   }
+  if(Night.x>0.)c=mix(c,mix(moonlit(c),c,.22)*vec3(.27,.33,.42)*(K.x<.5&&Part==1?1.25:1.),Night.x);
   c=mix(c,sky(Dir)*.92,Far*Far*.85);o=vec4(tone(c),al);
 }
 </script>
@@ -258,6 +299,9 @@ void main(){
     al=max(al,smoothstep(.05+e,.05-e,abs(S.x))*step(-.85,S.y)*step(S.y,.1)*.8);
     al=max(al,smoothstep(1.+e*6.,1.-e*6.,length((S-vec2(0.,-.85))/vec2(.09,.15))));
   }
+  if(K.y>.5&&K.y<1.5&&K.w>.5){        // a firefly: a small live spark in its own haze
+    float a=max(0.,1.-d);c=mix(vec3(.62,.86,.22),vec3(1.,.98,.66),smoothstep(.72,.97,a));al=min(1.,.62*a*a*a*a+.9*smoothstep(.80,.985,a));
+  }else if(Night.x>0.)c=mix(c,c*(K.y>2.5?vec3(.62,.70,.84):vec3(.50,.60,.76)),Night.x);
   o=vec4(c,al*K.z);
 }
 </script>
@@ -295,7 +339,7 @@ void main(){
   if(Glow.x>.002){
     vec2 e=abs(vec2(n.x*R.x*.5,-n.y*R.y*.5-Edge.x))-vec2(R.x*.5,Edge.y)+Edge.z;float d=min(0.,length(max(e,0.))+min(max(e.x,e.y),0.)-Edge.z);
     float l=Glow.x*(.62*exp(d/Glow.y)+.38*exp(d/(Glow.y*.22)))*(.86+.14*sin(atan(n.y,n.x)*2.+Edge.w));
-    c=1.-(1.-min(c,1.))*(1.-l*vec3(1.,.83,.50));
+    c=1.-(1.-min(c,1.))*(1.-l*mix(vec3(1.,.83,.50),vec3(.56,.76,1.),Night.x));
   }
   o=vec4(c+(fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584))))-.5)/255.,1.);
 }
@@ -395,14 +439,14 @@ function judge(avg){
 /* Sound is on by default, but browsers hold audio back until the first real touch, click or key, and iPhones can
    take it away again (a call, another app, the lock screen). `on` is the setting, which the button shows;
    live() is what the audio is really doing. */
-let ac,out,hood,wet,air,airF,click,grain,pull,on=true,starting=null;
+let ac,out,hood,wet,air,airF,click,grain,pull,crick=null,on=true,starting=null;
 const live=()=>!!(on&&ac&&ac.state==='running'),nap=ms=>new Promise(f=>setTimeout(f,ms));
 const paint=()=>$('sound').setAttribute('aria-pressed',on);
 // 'playback' lets sound through the iPhone silent switch, where Safari supports it, but can pause other music.
 // So it is only used once someone turns sound back on with the button, never by default
 function session(type){try{if(navigator.audioSession)navigator.audioSession.type=type}catch{}}
 function resume(){try{const r=ac.resume();if(r)r.catch(()=>{})}catch{}}
-function drop(c){if(ac===c)ac=air=pull=null;try{c.close().catch(()=>{})}catch{}}
+function drop(c){if(ac===c)ac=air=pull=crick=null;try{c.close().catch(()=>{})}catch{}}
 function build(){
   const A=self.AudioContext||self.webkitAudioContext;if(!A)return false;
   const me=ac=new A({latencyHint:'interactive'}),N=k=>ac['create'+k](),n=ac.sampleRate;
@@ -433,6 +477,30 @@ function build(){
   s.connect(f);f.connect(lv);lv.connect(pan);pan.connect(out);pan.connect(far);far.connect(wet);s.start();
   pull={src:s,f,lv,pan};
   return true;
+}
+/* crickets: a few of them, near and far, each with its own note and its own pace, and under them one long soft trill. Made the first
+   time it gets dark. Every pace fits the loop a whole number of times, so it never stumbles */
+function crickets(){
+  const n=ac.sampleRate,S=8,len=n*S,b=ac.createBuffer(2,len,n),L=b.getChannelData(0),R=b.getChannelData(1);
+  for(const [f,times,beats,a,side,off] of [[4150,11,3,.50,.25,.1],[4420,9,4,.30,.80,.52],[3890,13,3,.22,.10,.33],[4680,10,2,.16,.62,.71]])for(let c=0;c<times;c++){
+    if(hash(c*3.7+f)<.16)continue;                            // now and then it misses one
+    const t0=(c+off)*S/times+hash(c+f)*.03,g=a*(.8+.3*hash(c*7+f));
+    for(let k=0;k<beats;k++){const i0=Math.floor((t0+k*.034)*n),m=Math.floor(.021*n);for(let i=0;i<m;i++){const e=Math.sin(Math.PI*i/m)**2*g,t=i/n,v=Math.sin(6.2832*f*(1-.012*i/m)*t)*e,q=(i0+i)%len;L[q]+=v*Math.sqrt(1-side);R[q]+=v*Math.sqrt(side)}}
+  }
+  for(let i=0;i<len;i++){const t=i/n,v=Math.sin(2*Math.PI*2875*t)*(.5+.5*Math.sin(2*Math.PI*31*t))**2*.030*(1+.6*Math.sin(4*Math.PI*t/S));L[i]+=v;R[i]+=v*.8}
+  const s=ac.createBufferSource(),g=ac.createGain(),far=ac.createGain();s.buffer=b;s.loop=true;g.gain.value=0;far.gain.value=.5;
+  s.connect(g);g.connect(out);g.connect(far);far.connect(wet);s.start();crick=g;
+}
+/* The meadow is quieter at night. HUSH is how loud a hand, a foot, a flower and a note still are, and all of them come at most half as
+   often for the same movement: seldom() lets the first of a run through and drops every other one that follows close behind it */
+const HUSH=.45,hush=()=>1-(1-HUSH)*night,runs={};
+function seldom(what){
+  const t=performance.now(),r=runs[what]||(runs[what]={t:-1e9,n:0});r.n=t-r.t>1200?0:r.n+1;r.t=t;return r.n%2===1&&Math.random()<night;
+}
+const key=()=>1-.2508*(night>.5);                             // everything is played a fourth lower, too
+function evening(){                                           // the light goes, or comes back: three quiet notes down, or up
+  if(!live()||!tune)return;const t=ac.currentTime+.01,p=spot(0);p.connect(wet);
+  (dark?[523.3,392.4,261.6]:[261.6,392.4,523.3]).forEach((f,i)=>{blip(p,t+i*.34,f,f,0,.045,1.9,.06);blip(p,t+i*.34,f*.5,f*.5,0,.025,1.7,.08)});
 }
 // turn sound on from the button. Resolves true once the audio clock is really moving
 function start(){
@@ -488,34 +556,36 @@ function freq(id){
 const spot=side=>{const p=ac.createStereoPanner?ac.createStereoPanner():ac.createGain();if(p.pan)p.pan.value=Math.max(-.7,Math.min(.7,side));p.connect(out);return p};
 // a soft, round note, like a thumb piano wrapped in wool
 function pluck(id,t,g,side){
-  const f=freq(id),p=spot(side);p.connect(wet);
+  const f=freq(id)*key(),p=spot(side);p.connect(wet);g*=hush();
   blip(p,t,f,f,0,g,1.1,.018);blip(p,t,f*2.005,f*2.005,0,g*.2,.6,.014);blip(p,t,f*.5,f*.5,0,g*.28,.9,.03);
 }
 let lastNote=0;
 function note(id){
-  if(!live()||!tune)return;const t=ac.currentTime+.005;if(t-lastNote<.16)return;lastNote=t;
+  if(!live()||!tune||(id%2&&hash(id+.3)<night))return;const t=ac.currentTime+.005;if(t-lastNote<.16+.20*night)return;lastNote=t;   // at night every other place keeps still
   pluck(id,t,.13,hash(id)*1.2-.6);
 }
 let foot=1;
 function step_(sp){                                           // running: a soft footfall and the grass it pushes through
-  if(!live())return;foot=-foot;
-  const t=ac.currentTime+.004,a=Math.min(1,sp/26),p=spot(foot*.22);thud(p,t,74+Math.random()*10,.10+.13*a,.16);rub(p,t+.01,2600+1400*a,.05+.07*a,.10);
+  if(!live())return;foot=-foot;if(foot>0&&Math.random()<night)return;   // at night only every other one is heard
+  const t=ac.currentTime+.004,a=Math.min(1,sp/26),p=spot(foot*.22);const h=hush();thud(p,t,74+Math.random()*10,(.10+.13*a)*h,.16);rub(p,t+.01,2600+1400*a,(.05+.07*a)*h,.10);
 }
 function puff(side,big){                                      // a dandelion gives way: a breath, and a glitter of high notes
   if(!live()){if(on)missed={play:()=>puff(side,big),t:performance.now()};return}
+  if(seldom('puff'))return;big*=hush();
   const t=ac.currentTime+.003,p=spot(side);p.connect(wet);rub(p,t,1500,.30*big,.32);rub(p,t+.03,5200,.10*big,.5);
-  if(tune){const k=Math.floor(Math.random()*5);for(let i=0;i<4;i++){const f=698.5*2**((steps[(k+i*2)%5]+12*Math.floor((k+i*2)/5))/12);blip(p,t+.04+i*.075,f,f,0,.055*big,.9,.01)}}
+  if(tune){const k=Math.floor(Math.random()*5);for(let i=0;i<4;i++){const f=698.5*key()*2**((steps[(k+i*2)%5]+12*Math.floor((k+i*2)/5))/12);blip(p,t+.04+i*.075,f,f,0,.055*big,.9,.01)}}
 }
 function snip(side){                                          // a stem gives: a small green snap, and three notes opening out
   if(!live()){if(on)missed={play:()=>snip(side),t:performance.now()};return}
-  const t=ac.currentTime+.003,p=spot(side);p.connect(wet);tap(p,t,'bandpass',1500,1.4,.9);tap(p,t+.02,'bandpass',2900,1.2,.4);rub(p,t+.03,2600,.12,.28);
-  if(tune)[349.2,523.3,698.5].forEach((f,i)=>{blip(p,t+.10+i*.13,f,f,0,.10,1.5,.02);blip(p,t+.10+i*.13,f*2,f*2,0,.018,.7,.02)});
+  if(seldom('snip'))return;const h=hush();
+  const t=ac.currentTime+.003,p=spot(side);p.connect(wet);tap(p,t,'bandpass',1500,1.4,.9*h);tap(p,t+.02,'bandpass',2900,1.2,.4*h);rub(p,t+.03,2600,.12*h,.28);
+  if(tune)[349.2,523.3,698.5].map(f=>f*key()).forEach((f,i)=>{blip(p,t+.10+i*.13,f,f,0,.10*h,1.5,.02);blip(p,t+.10+i*.13,f*2,f*2,0,.018*h,.7,.02)});
 }
 function clasp(on){                                           // the view settles in, or lets go again: a low, soft pair of notes
-  if(!live())return;const t=ac.currentTime+.003,p=spot(0);p.connect(wet);rub(p,t,900,.14,.22);
-  for(const i of [0,1]){const f=(on?[261.6,174.6]:[174.6,261.6])[i];blip(p,t+i*.11,f,f,0,.09,.7,.02)}
+  if(!live())return;const t=ac.currentTime+.003,p=spot(0),h=hush();p.connect(wet);rub(p,t,900,.14*h,.22);
+  for(const i of [0,1]){const f=(on?[261.6,174.6]:[174.6,261.6])[i];blip(p,t+i*.11,f,f,0,.09*h,.7,.02)}
 }
-function patter(a,side){if(!live()){if(on)missed={play:()=>patter(a,side),t:performance.now()};return}const t=ac.currentTime+.002,p=spot(side);rub(p,t,2300,a,.09);rub(p,t+.035,3800,a*.5,.12);thud(p,t,95,a*.5,.1)}
+function patter(a,side){if(!live()){if(on)missed={play:()=>patter(a,side),t:performance.now()};return}if(seldom('patter'))return;a*=hush();const t=ac.currentTime+.002,p=spot(side);rub(p,t,2300,a,.09);rub(p,t+.035,3800,a*.5,.12);thud(p,t,95,a*.5,.1)}
 function blip(to,t,f0,f,slide,a,len,soft=.003){
   const o=ac.createOscillator(),e=ac.createGain(),g=e.gain;
   o.frequency.setValueAtTime(f0,t);if(f0!==f)o.frequency.exponentialRampToValueAtTime(f,t+slide);
@@ -550,6 +620,23 @@ function buzz(ms){
   const t=performance.now();if(t-lastBuzz<45)return;lastBuzz=t;
   try{if(navigator.vibrate)navigator.vibrate(ms);else if(ios)buzzer.click()}catch{}
 }
+
+/* ---------- day and night ---------- */
+/* Holding a finger still in the middle of the top for half a second (rest()) turns one into the other, and so does n. `dark` is where
+   it is going, `night` how far it is. Turned round half way, it slows, stops and goes back, so nothing jumps */
+const DUSK=calm?1.6:6.5,FLIES=calm?7:20;                      // seconds from day to night; how many fireflies
+let dark=false,night=0,sun=0,sunV=0;
+/* Everything moves more slowly at night, whatever the slider says: SLOW is the share of the day's speed that is left. The meadow still
+   sticks to the finger, so it eases to the slower pace just after it is let go, and the same swipe still ends in the same view */
+const SLOW=.65;let loose=9;                                   // seconds since the last finger left
+const pace=()=>{const p=1-(1-SLOW)*night;return p+(Math.max(p,Math.min(1,1/F.gain))-p)*Math.exp(-loose/.15)};
+function turn(){dark=!dark;buzz(dark?[8,60,16]:[16,60,8]);evening()}
+function darken(dt){
+  if(sun===(dark?1:0)&&!sunV)return;
+  sunV+=((dark?1:-1)/DUSK-sunV)*(1-Math.exp(-dt*3));sun+=sunV*dt;if(sun>=1&&dark||sun<=0&&!dark){sun=dark?1:0;sunV=0}
+  sun=Math.max(0,Math.min(1,sun));night=sun*sun*(3-2*sun);
+}
+function byTop(e){return !asleep()&&!pinch&&!byWord(e)&&Math.abs(e.clientX-innerWidth/2)<Math.min(170,innerWidth*.22)&&e.clientY<Math.min(190,innerHeight*.22)}
 
 /* ---------- the camera ---------- */
 let q=40,vel=0,held=false,wheel=0,time=0,seen=0;              // q: how far along; vel: units a second, ahead is positive
@@ -649,11 +736,15 @@ function scatter(m){
   for(let i=0;i<n;i++){const a=i/n*6.28+m.r,s=.35+Math.random()*.5;motes.push({x:m.x+Math.cos(a)*m.s*.6,y:m.y,z:m.z+Math.sin(a)*m.s*.6,vx:Math.cos(a)*s,vy:.3+Math.random()*.6,vz:Math.sin(a)*s,s:.075,r:a,t:0,life:4+Math.random()*3,kind:2,p:Math.random()*6.28,hue:k})}
 }
 function drift(dt){
-  let pollen=0;const all=motes;motes=[];
+  let pollen=0,flies=0;const all=motes;motes=[];
   const kept=all.filter(m=>{
     m.t+=dt;
     if(m.kind>2){const k=smooth(0,1.3,m.t),s=Math.sin(cam.a),c=Math.cos(cam.a),D=2.3,l=.04*D*cam.T;   // to arm's length, in the middle
       m.x=mixn(m.x0,cam.x,k*.9);m.y=mixn(m.y0,cam.H-s*D+c*l,k);m.z=mixn(m.z0,q+c*D+s*l,k);m.r+=dt*(1.6-1.1*k);if(m.t<m.life)return true;scatter(m);return false}
+    if(m.hue&&m.kind===1){                                    // a firefly goes its own way, in slow loops, and glows on and off
+      m.x+=(.34*Math.sin(time*.83+m.p)+.20*Math.sin(time*1.9+m.p*3))*dt;m.z+=(.30*Math.cos(time*.71+m.p*2)+.1)*dt;m.y+=.22*Math.sin(time*1.13+m.p*5)*dt;
+      const z=m.z-q,in_=m.t<m.life&&z>-1.5&&z<15&&night>.3;if(in_)flies++;return in_;
+    }
     const k=Math.exp(-dt*(m.kind?1:1.7)),breeze=calm?.2:1;
     m.vx=(m.vx+.30*(1-k)/k)*k-.55*breeze*(1-k);m.vz=m.vz*k-.5*breeze*(1-k);m.vy=m.vy*k+(m.kind===1?.02:m.kind===2?-.34+.2*Math.sin(time*2.1+m.p):.16+.22*Math.sin(time*1.3+m.p))*(1-k);
     m.x+=m.vx*dt+.12*Math.sin(time*1.7+m.p)*dt;m.y+=m.vy*dt;m.z+=m.vz*dt;m.r+=(m.kind===2?2.2:.5)*Math.sin(time*1.9+m.p)*dt;
@@ -661,6 +752,10 @@ function drift(dt){
   });
   motes=kept.concat(motes);
   // specks of pollen in the light, so there is always a little something in the air
+  for(let n=Math.round(FLIES*smooth(.45,1,night));flies<n;flies++){
+    const z=low>.2?1.6+Math.random()**.7*12:(Math.random()-.18)*9;
+    motes.push({x:(Math.random()-.5)*(3.4+w/h*Math.max(0,z)*1.7),y:.75+Math.random()*1.35-z*z/(2*CURVE),z:q+z,vx:0,vy:0,vz:0,s:(.20+.08*Math.random())*Math.exp(-.45*Math.max(0,near)),r:0,t:0,life:5+Math.random()*7,kind:1,p:Math.random()*6.28,hue:1});
+  }
   while(pollen++<(calm?8:26)){const z=Math.random()*13+.5;motes.push({x:(Math.random()-.5)*(4+w/h*z*2),y:.8+Math.random()*2.6-z*z/(2*CURVE),z:q+z,vx:0,vy:0,vz:0,s:.022+.03*Math.random(),r:0,t:0,life:4+Math.random()*6,kind:1,p:Math.random()*6.28})}
 }
 
@@ -835,6 +930,7 @@ addEventListener('keydown',e=>{
   if(e.target===bar)return;
   if((e.key==='['||e.key===']')&&!e.metaKey&&!e.ctrlKey&&!e.altKey){showBar(true);return slide(knob()+(e.key===']'?.1:-.1))}   // for those who cannot swipe
   if(e.key==='0'&&!e.metaKey&&!e.ctrlKey&&!e.altKey)return unzoom();
+  if(e.key.toLowerCase()==='n'&&!e.metaKey&&!e.ctrlKey&&!e.altKey){if(!e.repeat)turn();return}
   const way={z:1,a:-1}[e.key.toLowerCase()];if(way&&!e.metaKey&&!e.ctrlKey&&!e.altKey){if(!e.repeat)zoomKey(way);return}
   if((e.key==='+'||e.key==='='||e.key==='-')&&!e.metaKey&&!e.ctrlKey&&!e.altKey){touched=true;pinch={size:1,from:nearTo};anchor=0;zoom(e.key==='-'?-.29:.29);return settle()}
   const k={ArrowUp:5,ArrowDown:-5,PageUp:16,PageDown:-16,' ':e.shiftKey?-16:16}[e.key];
@@ -862,12 +958,13 @@ function rest(s){
   s.wait=setTimeout(()=>{
     if(said&&!s.gone&&!word.classList.contains('back')&&byWord(s)){s.done=s.kept=true;byMouse.word=s.mouse;word.classList.add('back');buzz(10)}
     else if(byBar(s)){s.done=true;byMouse.bar=s.mouse;if(!s.mouse)lift(s.id,'cancel');showBar(true)}
+    else if(!s.mouse&&!s.two&&byTop(s)){s.done=true;turn()}   // a mouse has to press: it may well rest up there
   },HOLD);
 }
 const forget=id=>{const s=resting.get(id);if(s)clearTimeout(s.wait);resting.delete(id)};
 addEventListener('pointerdown',e=>{
-  forget('mouse');for(const o of resting.values())clearTimeout(o.wait);   // a second finger means something else
-  const s={id:e.pointerId,clientX:e.clientX,clientY:e.clientY,x0:e.clientX,y0:e.clientY,done:e.target!==cv,kept:e.target!==cv&&!word.contains(e.target)};resting.set(e.pointerId,s);rest(s);
+  forget('mouse');for(const o of resting.values()){clearTimeout(o.wait);o.two=true}   // a second finger means something else
+  const s={id:e.pointerId,clientX:e.clientX,clientY:e.clientY,x0:e.clientX,y0:e.clientY,done:e.target!==cv,kept:e.target!==cv&&!word.contains(e.target),two:resting.size>0};resting.set(e.pointerId,s);rest(s);
 },true);
 addEventListener('pointermove',e=>{
   let s=resting.get(e.pointerId);const over=!s&&e.pointerType==='mouse'&&!e.buttons;
@@ -888,17 +985,19 @@ addEventListener('wheel',()=>word.classList.remove('back'),{passive:true,capture
 /* ---------- one frame ---------- */
 let sweep=0,sweepV=0,beat=Math.floor(q/2.6),lastStep=0,idle=0;
 function frame(dt){
-  time+=dt;const since=asleep()?0:time-opened;
-  if(wheel){const m=wheel*(1-Math.exp(-dt*9));q+=m;wheel-=m;if(Math.abs(wheel)<.004)wheel=0}
+  time+=dt;darken(dt);const since=asleep()?0:time-opened;
+  if(wheel){const m=wheel*(1-Math.exp(-dt*9));q+=m*(1-(1-SLOW)*night);wheel-=m;if(Math.abs(wheel)<.004)wheel=0}
+  loose=held?0:loose+dt;const go=pace(),lazy=1-.28*night;
   if(!held){
-    vel*=Math.exp(-dt/F.glide);vel-=Math.sign(vel)*Math.min(Math.abs(vel),dt*F.rub);q+=vel*dt;
-    if(!touched&&!calm&&!asleep())q+=dt*smooth(.3,1.6,since)*(.45+1.9*smooth(5,2,since));   // until someone touches it, a slow walk
+    vel*=Math.exp(-dt/(F.glide*(1+.15*night)));vel-=Math.sign(vel)*Math.min(Math.abs(vel),dt*F.rub);q+=vel*dt*go;
+    if(!touched&&!calm&&!asleep())q+=dt*go*smooth(.3,1.6,since)*(.45+1.9*smooth(5,2,since));   // until someone touches it, a slow walk
   }
   const raw=(q-from0)/dt;from0=q;seen+=(raw-seen)*(1-Math.exp(-dt*14));const sp=Math.abs(seen);
   // speed pulls the camera down into the grass; coming to rest lifts it out again
   // an ordinary swipe leaves it at walking height; only a fast one, or a few in a row, takes it all the way down. It starts and lands softly
-  const want=calm?.3*smooth(3,14,sp):asleep()||(!touched&&since<2.6)?1:locked?0:mixn(F.walk*smooth(...F.stroll,sp)+(1-F.walk)*smooth(...F.run,sp),smooth(3,14,sp),F.old)*(held?.45:1);
-  const w0=want>low?F.down:touched?F.up:1.5,first_=(want-low)*(1-Math.exp(-dt*(want>low?2.6:touched?1.25:.95)));
+  const as=held?sp:sp/go;                                     // the speed it would have by day
+  const want=calm?.3*smooth(3,14,as):asleep()||(!touched&&since<2.6)?1:locked?0:mixn(F.walk*smooth(...F.stroll,as)+(1-F.walk)*smooth(...F.run,as),smooth(3,14,as),F.old)*(held?.45:1);
+  const w0=(want>low?F.down:touched?F.up:1.5)*lazy,first_=(want-low)*(1-Math.exp(-dt*lazy*(want>low?2.6:touched?1.25:.95)));
   for(let i=0;i<4;i++){const d=dt/4;lowV+=(w0*w0*(want-low)-2*w0*lowV)*d;low+=lowV*d*(1-F.old)}low+=first_*F.old;
   if(low<0||low>1){low=low<0?0:1;lowV=0}
   sleep=asleep()?1:Math.max(0,1-since/(calm?.8:2.0));
@@ -939,9 +1038,11 @@ function frame(dt){
   stroke+=(fast-stroke)*(1-Math.exp(-dt*(fast>stroke?26:7)));strokeX+=(side-strokeX)*(1-Math.exp(-dt*10));
   if(pull&&live()){
     const t=ac.currentTime,brush=1-Math.exp(-stroke*.17),rush=1-Math.exp(-sp*.055),gust=(calm?.3:1)*(.5+.5*Math.sin(time*.43)*Math.sin(time*.17+1));
-    pull.lv.gain.setTargetAtTime(.012+.022*gust+.42*brush+.34*rush,t,.04);pull.f.frequency.setTargetAtTime(1900+1500*brush+1700*rush,t,.06);
+    pull.lv.gain.setTargetAtTime((.012+.022*gust+.42*brush+.34*rush)*hush(),t,.04);pull.f.frequency.setTargetAtTime(1900+1500*brush+1700*rush,t,.06);
     if(pull.pan.pan)pull.pan.pan.setTargetAtTime(Math.max(-.6,Math.min(.6,strokeX/3))*brush*(1-rush),t,.05);
-    air.gain.setTargetAtTime(.035+.03*gust+Math.min(.42,(sp/34)**1.3*.5),t,.09);airF.frequency.setTargetAtTime(190+90*gust+sp*24,t,.09);
+    air.gain.setTargetAtTime((.035+.03*gust+Math.min(.42,(sp/34)**1.3*.5))*hush(),t,.09);
+    if(night>.02&&!crick)crickets();if(crick)crick.gain.setTargetAtTime(.030*smooth(.35,1,night)*(1-.7*rush),t,.4);   // they fall quiet when someone runs by
+airF.frequency.setTargetAtTime(190+90*gust+sp*24,t,.09);
   }
   const there=(held&&!asleep()&&!locked)||sp>3?0:1;
   if(vis!==there){vis+=(there-vis)*(1-Math.exp(-dt*7));if(Math.abs(vis-there)<.01)vis=there;$('sound').style.opacity=$('notes').style.opacity=bar.style.opacity=.12+.88*vis}
@@ -953,12 +1054,15 @@ function frame(dt){
   idle=held||sp>.6||hover||(!touched&&!asleep())?0:idle+dt;
   skyline();
 }
-let from0=q,skyT=0,sky_='';
+let from0=q,skyT=0,sky_='';const theme=document.querySelector('meta[name=theme-color]');
 // iOS tints its strip behind the clock with the page's background, so keep that close to the top of the picture
 function skyline(){
-  if(!home||time-skyT<.15)return;skyT=time;
+  if(time-skyT<.15)return;skyT=time;
+  const n=night,mix_=(a,b)=>a.map((v,j)=>Math.round(mixn(v,b[j],n))),hue=v=>'#'+v.map(x=>x.toString(16).padStart(2,'0')).join('');
+  const bar_=n?hue(mix_([60,90,36],[13,24,40])):'#3c5a24';if(bar_!==theme.content)theme.content=bar_;   // the address bar
+  if(!home){const t=n?bar_:'';if(t!==sky_){sky_=t;const s=document.documentElement.style;if(t)s.setProperty('--top',t);else s.removeProperty('--top')}return}
   const i=Math.floor(mod(q+12,ROUND)/ROUND*7)*9,a=smooth(.35,.75,low)*(1-ease(sleep));
-  const c=[0,1,2].map(j=>Math.round(255*mixn(Math.min(1,(inks[i+3+j]*.75+.12))**(1/2.2)*.86,[.70,.80,.80][j],a))),t=`rgb(${c})`;
+  let c=[0,1,2].map(j=>Math.round(255*mixn(Math.min(1,(inks[i+3+j]*.75+.12))**(1/2.2)*.86,[.70,.80,.80][j],a)));if(n)c=mix_(c,[mixn(24,30,a),mixn(44,42,a),mixn(58,72,a)]);const t=`rgb(${c})`;
   if(t!==sky_)document.documentElement.style.setProperty('--top',sky_=t);
 }
 const flat=new Float32Array(8*400);
@@ -967,6 +1071,7 @@ function share_(P){
   gl.uniform4f(u.Cam,cam.H,cam.a,cam.T,w/h);gl.uniform4f(u.Cam2,cam.x,cam.roll,mod(time,2000),calm?.35:1);
   if(u.Q)gl.uniform1f(u.Q,mod(q,ROUND));if(u.Pal)gl.uniform3fv(u.Pal,inks);
   if(u.F){gl.uniform1i(u.F,0);gl.uniform4f(u.Fo,mod(q/FC,128),sweep,0,0);gl.uniform4fv(u.Rip,rip.flatMap(([x,z,t,a])=>[x,z-q,t,a*Math.exp(-t*1.5)]))}
+  if(u.Night)gl.uniform2f(u.Night,night,calm?0:4*night*(1-night));
   if(u.Px)gl.uniform1f(u.Px,2*cam.T/fbo.b);
   return u;
 }
@@ -982,7 +1087,7 @@ function draw(){
   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,field);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,128,128,gl.RG,gl.FLOAT,bend);
   gl.bindFramebuffer(gl.FRAMEBUFFER,fbo.many);gl.viewport(0,0,W,H);gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);
   gl.depthMask(true);gl.clear(gl.DEPTH_BUFFER_BIT);gl.disable(gl.DEPTH_TEST);
-  share_(prog.back);gl.drawArrays(gl.TRIANGLES,0,3);
+  gl.uniform2f(share_(prog.back).R,W,H);gl.drawArrays(gl.TRIANGLES,0,3);
   // blades, nearest first, in bands only as wide as the view is there
   gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
   const u=share_(prog.blade),base=Math.floor(q/CELL),s=Math.sin(cam.a),c=Math.cos(cam.a);gl.uniform2f(u.Cell,CELL,q-base*CELL);blades=0;
@@ -995,7 +1100,8 @@ function draw(){
   crowd(prog.bloom,list,0,12);
   gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ZERO,gl.ONE);gl.depthMask(false);
   crowd(prog.bloom,list,1,4);
-  crowd(prog.float,motes.map(m=>[m.x,m.y,m.z-q,m.s,m.r,m.kind,m.kind>2?1:smooth(0,m.kind===1?1:.1,m.t)*smooth(m.life,m.life-1.5,m.t),m.hue||0]),0,4);
+  const glow=m=>m.kind!==1?1:m.hue?smooth(-.35,.75,Math.sin(time*(1.1+.5*Math.sin(m.p*7))+m.p*4))*smooth(.4,.9,night):1-.8*night;   // pollen fades with the light
+  crowd(prog.float,motes.map(m=>[m.x,m.y,m.z-q,m.s,m.r,m.kind,m.kind>2?1:glow(m)*smooth(0,m.kind===1?(m.hue?.35:1):.1,m.t)*smooth(m.life,m.life-1.5,m.t),m.hue||0]),0,4);
   gl.depthMask(true);gl.disable(gl.BLEND);gl.disable(gl.DEPTH_TEST);
   gl.bindFramebuffer(gl.READ_FRAMEBUFFER,fbo.many);gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,fbo.one);
   gl.blitFramebuffer(0,0,W,H,0,0,W,H,gl.COLOR_BUFFER_BIT,gl.NEAREST);gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER,[gl.COLOR_ATTACHMENT0,gl.DEPTH_ATTACHMENT]);
