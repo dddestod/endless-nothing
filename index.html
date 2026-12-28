@@ -483,12 +483,17 @@ let w=0,h=0,G=64,full=[1,1],dirty=true;
 // Resolution is the screen's own. `fit` is the share of it used while moving, and only drops when the GPU
 // itself is measured to be too slow; a still picture is always drawn at full resolution.
 let fit=1,capped=false,sum=0,count=-20,calmFor=0;
+// where the buttons are. Some browsers inside other apps move them after the page has loaded and tell nobody, so this looks again now and then
+function aimLens(b=cv.getBoundingClientRect()){
+  if(!w||!h)return;const to=['sound','notes'].map(n=>{const s=$(n),t=s.getBoundingClientRect();return [t.left+t.width/2-b.left-w/2,t.top+t.height/2-b.top-h/2,s.offsetWidth/2]});
+  if(to+''!==lens+''){lens=to;dirty=true}
+}
 function size(e){
   const b=cv.getBoundingClientRect(),d=devicePixelRatio||1,x=e&&e.devicePixelContentBoxSize&&e.devicePixelContentBoxSize[0];
   w=b.width;h=b.height;if(!w||!h)return;
   G0=Math.max(54,Math.min(84,(tall||h)/12.5));if(!extV)ext=wanted();G=G0*Math.exp(ext);
   full=[Math.round(w*d),Math.round(h*d)];
-  lens=['sound','notes'].map(n=>{const s=$(n),t=s.getBoundingClientRect();return [t.left+t.width/2-b.left-w/2,t.top+t.height/2-b.top-h/2,s.offsetWidth/2]});
+  aimLens(b);
   if(x&&Math.abs(x.inlineSize-w*d)<2&&Math.abs(x.blockSize-h*d)<2)full=[x.inlineSize,x.blockSize];   // exact, where it can be trusted
   dirty=true;
 }
@@ -1282,7 +1287,7 @@ function loop(t){
 if(gl){
   try{
     if(iphone){history.scrollRestoration='manual';for(const n of ['resize','orientationchange','pageshow','load'])addEventListener(n,bleed);addEventListener('scroll',hold)}
-    bleed();setup();size();addEventListener('resize',()=>size());
+    bleed();setup();size();setInterval(()=>{if(!document.hidden)aimLens()},400);addEventListener('resize',()=>size());
     const ro=new ResizeObserver(es=>size(es[es.length-1]));
     try{ro.observe(cv,{box:'device-pixel-content-box'})}catch{ro.observe(cv)}
     cv.addEventListener('webglcontextlost',e=>{e.preventDefault();ok=false});

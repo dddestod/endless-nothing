@@ -412,11 +412,16 @@ let lens=[[0,0,0],[0,0,0],[0,0,0]];                           // where the butto
 let w=0,h=0,full=[1,1];
 // `fit` is the share of the resolution in use. It only drops when the GPU itself is measured to be too slow
 let fit=1,capped=false,sum=0,count=-20,calmFor=0;
+// where the buttons are. Some browsers inside other apps move them after the page has loaded and tell nobody, so this looks again now and then
+function aimLens(b=cv.getBoundingClientRect()){
+  if(!w||!h)return;const to=['sound','notes','lock'].map(n=>{const s=$(n),t=s.getBoundingClientRect();return [t.left+t.width/2-b.left-w/2,t.top+t.height/2-b.top-h/2,s.offsetWidth/2]});
+  lens=to;
+}
 function size(){
   const b=cv.getBoundingClientRect(),d=Math.min(2,devicePixelRatio||1);
   w=b.width;h=b.height;if(!w||!h)return;
   full=[Math.round(w*d),Math.round(h*d)];
-  lens=['sound','notes','lock'].map(n=>{const s=$(n),t=s.getBoundingClientRect();return [t.left+t.width/2-b.left-w/2,t.top+t.height/2-b.top-h/2,s.offsetWidth/2]});
+  aimLens(b);
 }
 function useScale(k){
   const a=Math.max(1,Math.round(full[0]*k)),b=Math.max(1,Math.round(full[1]*k));
@@ -1132,7 +1137,7 @@ let q0_=q;
 if(gl){
   try{
     if(iphone){history.scrollRestoration='manual';for(const n of ['resize','orientationchange','pageshow','load'])addEventListener(n,bleed);addEventListener('scroll',hold)}
-    bleed();setup();size();look();addEventListener('resize',size);
+    bleed();setup();size();setInterval(()=>{if(!document.hidden)aimLens()},400);look();addEventListener('resize',size);
     const ro=new ResizeObserver(size);ro.observe(cv);
     cv.addEventListener('webglcontextlost',e=>{e.preventDefault();ok=false});
     cv.addEventListener('webglcontextrestored',()=>setup());
