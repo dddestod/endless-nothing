@@ -123,6 +123,9 @@ uniform vec4 Rip[RINGS];         // where a touch sent a ring, in points from th
 uniform vec4 Drop[RINGS];        // the same on the surface, seen from above: in metres
 uniform vec4 Eye;                // how high it is over the water; how deep under it; up to where on the screen it is under water; what is left of the splash
 uniform float Sun;               // how strong the sun is: 0 is overcast, 1 the usual, 2 the most
+uniform vec3 Day[5];              // the light at this time of the day, see outside()
+#define AMB Day[0]
+#define BEAM Day[1]
 uniform float Veil,T;            // with reduced motion there is only a veil
 const float TILE=1./.15,SIDE=4.;             // the square the light repeats on
 // how much of a stretch as wide as f is covered by lines w wide that come once every 1
@@ -148,7 +151,7 @@ vec3 floor_(vec2 p,float far,vec2 ft){
   float lod=clamp(log2(max(ft.x,ft.y*.5)*NET/SIDE),1.25,6.)+Go*1.3,k=light(p+g*.25+vec2(0.,Ql-Q),lod);k*=1.22/(1.+.24*k);k=mix(k,.92,Fast);
   float slow=.72+.56*m.g;
   k=mix(k,k*(.72+.30*k),.5*max(0.,Sun-1.)*max(0.,1.-Fast*2.5));                                  // a strong one draws the net more sharply
-  return c*(vec3(.42,.52,.58)*(1.+.22*max(0.,1.-Sun))+vec3(.66,.56,.44)*k*slow*(Sun<1.?Sun:1.+.42*(Sun-1.)*(1.-.45*Fast)));
+  return c*(AMB*vec3(.42,.52,.58)*(1.+.22*max(0.,1.-Sun))+BEAM*vec3(.66,.56,.44)*k*slow*(Sun<1.?Sun:1.+.42*(Sun-1.)*(1.-.45*Fast)));
 }
 // the pool from above: waves lean the light to and from the tiles, and the sky lies on top of it
 vec3 over(vec3 d,vec2 at,float pix){
@@ -159,19 +162,19 @@ vec3 over(vec3 d,vec2 at,float pix){
   vec3 n=normalize(vec3(-g.x,1.,-g.y)),r=refract(d,n,1./1.333);float down=(DOWN+UP)/-r.y;vec2 P=S+r.xz*down+at;
   float far=t+down*.75;vec3 c=floor_(P,down,vec2(far*pix,far*pix/-r.y));
   float shade=abs(mod(P.x+.32+1.25,2.5)-1.25);c*=1.-.34*smoothstep(.13,.03,shade);                    // what the ropes keep dark
-  c=c*exp(-down*vec3(.26,.085,.06))+vec3(.05,.40,.60)*(1.-exp(-down*.12));
+  c=c*exp(-down*vec3(.26,.085,.06))+Day[4]*vec3(.05,.40,.60)*(1.-exp(-down*.12));
   vec2 fine=(textureLod(Wave,(S+at)/SIDE*2.7+vec2(T*.013,.4),clamp(log2(f*173./max(-d.y,.15)),0.,7.)).gr-.5)*.34+(textureLod(Wave,(S+at).yx/SIDE*5.3-vec2(.2,T*.017),clamp(log2(f*340./max(-d.y,.15)),0.,7.)).rg-.5)*.26;
   vec3 nn=normalize(vec3(-g.x*1.5-fine.x,1.,-g.y*1.5-fine.y)),m=reflect(d,nn);m.y=abs(m.y);float cl=textureLod(Mist,m.xz/(m.y+.25)*.16+T*.002,1.).r;
-  vec3 sky=mix(vec3(.62,.88,.97),vec3(.26,.62,.90),smoothstep(.2,1.,m.y))+vec3(.55,.42,.32)*smoothstep(.45,.85,cl);
+  vec3 sky=mix(Day[2],Day[3],smoothstep(.2,1.,m.y))+AMB*vec3(.55,.42,.32)*smoothstep(.45,.85,cl);
   float fr=.02+.98*pow(clamp(1.+dot(d,nn),0.,1.),4.);c=mix(c,sky,min(.85,fr*2.1+.05));
-  float sun=max(0.,dot(m,normalize(vec3(.20,.80,.52))));c+=vec3(1.,.96,.86)*(.85*pow(sun,mix(420.,480.,max(0.,Sun-1.)))+.12*pow(sun,34.))*(Sun<1.?Sun:1.+.22*(Sun-1.))*smoothstep(.12,.85,Eye.x);
+  float sun=max(0.,dot(m,normalize(vec3(.20,.80,.52))));c+=BEAM*vec3(1.,.96,.86)*(.85*pow(sun,mix(420.,480.,max(0.,Sun-1.)))+.12*pow(sun,34.))*(Sun<1.?Sun:1.+.22*(Sun-1.))*smoothstep(.12,.85,Eye.x);
   // the ropes, lying on it
   float x=mod(S.x+at.x+1.25,2.5)-1.25,k=smoothstep(.062+f,.062-f,abs(x));
   if(k>0.){float z=S.y+at.y,fz=f/-d.y,part=lines(z*.25,.5,fz*.25+.02),disc=lines(z*10.,.42,fz*10.),b=x/.062;
-    c=mix(c,mix(vec3(.95,.96,.93),vec3(1.,.38,.26),part)*(1.02-.42*b*b)*(1.-.30*disc),k);}
+    c=mix(c,mix(vec3(.95,.96,.93),vec3(1.,.38,.26),part)*AMB*(1.02-.42*b*b)*(1.-.30*disc),k);}
   return c;
 }
-vec3 deep(float y){return mix(vec3(.010,.19,.42),vec3(.09,.50,.70),smoothstep(-.30,.24,y));}
+vec3 deep(float y){return Day[4]*mix(vec3(.010,.19,.42),vec3(.09,.50,.70),smoothstep(-.30,.24,y));}
 void main(){
   vec2 s=vec2(gl_FragCoord.x*Px-R.x*.5,gl_FragCoord.y*Px-R.y*.5);           // points from the middle, y up
   for(int i=0;i<3;i++){vec2 b=s-Lens[i].xy;float inb=length(b)/max(Lens[i].z,.01);if(inb<1.){s=Lens[i].xy+b*mix(1.,(1.-.55*smoothstep(.45,1.,inb))*.86,Vis);break;}}
@@ -198,10 +201,10 @@ void main(){
   }
   float ry=max(-r.y,.02),dist=d.y<0.?t:far;
   c=floor_(P+at,far,vec2(dist*pix,dist*pix/ry)*1.1);
-  if(d.y>=0.)c=c*vec3(.72,.86,.92)+.02;
+  if(d.y>=0.)c=c*vec3(.72,.86,.92)+.02*AMB;
   vec3 through=exp(-far*vec3(.30,.105,.075));
   c=c*through+tint*(1.-exp(-far*.155));
-  if(d.y>=0.){vec3 k=mix(vec3(.62,.93,.98),vec3(1.,.985,.92),sky)*1.05;c=mix(c,k,sky*.85*exp(-t*.10));c+=vec3(.10,.17,.17)*exp(-t*.22);}
+  if(d.y>=0.){vec3 k=mix(vec3(.62,.93,.98),vec3(1.,.985,.92),sky)*1.05*Day[2]/vec3(.62,.88,.97);c=mix(c,k,sky*.85*exp(-t*.10));c+=AMB*vec3(.10,.17,.17)*exp(-t*.22);}
   // a rope floats right above every dark line, so the two run into one
   float mid=floor(X/2.5+.5);
   for(int i=0;i<3;i++){
@@ -209,22 +212,22 @@ void main(){
     if(T<=0.||T>40.)continue;float z=T*d.z,w=T*pix+.002,k=smoothstep(.062+w,.062-w,abs(D));if(k<=0.||z<0.)continue;
     float fz=T*pix*3.+Blur,part=lines((z+Q)*.25,.5,fz*.25+.03),disc=lines((z+Q)*10.,.42,fz*10.);
     float up=abs(D)/.062*.5+D/.062*clamp(e.x*2.,-1.,1.)*.5;
-    vec3 q=mix(vec3(.93,.95,.92),vec3(1.,.36,.24),part)*(.86-.20*up)*(1.-.30*disc);
+    vec3 q=mix(vec3(.93,.95,.92),vec3(1.,.36,.24),part)*AMB*(.86-.20*up)*(1.-.30*disc);
     c=mix(c,q*exp(-T*vec3(.12,.09,.08))+tint*(1.-exp(-T*.12)),k);
   }
   // shafts of light standing in the water
   float ray=0.,end=min(t,9.);
   for(int i=0;i<7;i++){float T=end*(float(i)+.5)/7.;vec3 p=d*T;vec2 u=(p.xz+at)+vec2(.42,-.30)*(U-p.y)+vec2(0.,Ql-Q);ray+=(textureLod(Net,u/SIDE*.8,4.1).r/.16-.80)*exp(-T*.13);}
-  c+=vec3(.30,.46,.44)*(1.-exp(-max(0.,ray)*.11*end*.2))*(1.-.35*Go)*Sun;
+  c+=BEAM*vec3(.30,.46,.44)*(1.-exp(-max(0.,ray)*.11*end*.2))*(1.-.35*Go)*Sun;
   if(Eye.w>0.){                                                            // a cloud of small bubbles that thins out as it rises
     vec2 a=raw/R.y;float n=textureLod(Mist,a*vec2(.9,.55)+vec2(0.,-T*.16),1.).r*.62+textureLod(Mist,a*vec2(2.3,1.5)+vec2(.3,-T*.30),0.).g*.38;
-    float up=a.y*.35,k=smoothstep(1.16-Eye.w*.95,1.52-Eye.w*.95,n+up+.12);k*=.72+.56*textureLod(Mist,a*vec2(5.1,3.6)+vec2(.1,-T*.42),0.).g;c=mix(c,vec3(.46,.84,.94)+.10*k,min(.8,k*.66)*min(1.,Eye.w*2.2));
+    float up=a.y*.35,k=smoothstep(1.16-Eye.w*.95,1.52-Eye.w*.95,n+up+.12);k*=.72+.56*textureLod(Mist,a*vec2(5.1,3.6)+vec2(.1,-T*.42),0.).g;c=mix(c,AMB*(vec3(.46,.84,.94)+.10*k),min(.8,k*.66)*min(1.,Eye.w*2.2));
   }
   }
-  c+=vec3(.55,.70,.72)*exp(-dry*dry/70.)*.55;                              // the bright rim where water meets air
+  c+=AMB*vec3(.55,.70,.72)*exp(-dry*dry/70.)*.55;                              // the bright rim where water meets air
   c*=Sun<1.?mix(vec3(.66,.72,.78),vec3(1.),Sun):mix(vec3(1.),vec3(1.10,1.075,1.02),Sun-1.);
-  c=mix(c,vec3(.22,.68,.85),Veil);
-  c+=vec3(.35,.45,.42)*glow*.13;
+  c=mix(c,Day[4]*vec3(.22,.68,.85),Veil);
+  c+=(.35+.65*AMB)*vec3(.35,.45,.42)*glow*.13;
   c*=1.-.16*dot(s/R.y,s/R.y)*1.6;
   c=c/(1.+.22*max(c-.55,0.));
   float n=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
@@ -237,12 +240,12 @@ void main(){
 layout(location=0) in vec4 A;out vec3 k;uniform vec2 R;    // where, in points from the middle; how big; how clear
 void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float r=A.z+1.;k=vec3(c*r/A.z,A.w);gl_Position=vec4((A.xy+c*r)/(R*.5),0.,1.);}
 ----
-in vec3 k;out vec4 o;uniform float Px;
+in vec3 k;out vec4 o;uniform float Px;uniform vec3 Lit;
 void main(){
   float d=length(k.xy),e=max(fwidth(d),.02);if(d>1.+e)discard;
   float rim=smoothstep(.55,.97,d),in_=smoothstep(1.+e,1.-e,d);vec2 g=k.xy-vec2(-.32,.42),b=k.xy-vec2(.25,-.5);
   float a=.10+.42*rim*(.55+.45*k.y)+.85*smoothstep(.30,.04,length(g))+.30*smoothstep(.45,.05,length(b*vec2(.8,1.6)));
-  o=vec4(vec3(.86,.98,1.),min(1.,a)*in_*k.z);
+  o=vec4(Lit*vec3(.86,.98,1.),min(1.,a)*in_*k.z);
 }
 </script>
 
@@ -366,6 +369,47 @@ const flow=new Float32Array(WAVES*4);
 function swell(dt){waves.forEach((w,i)=>{w.p=(w.p+w.v*dt*(calm?.4:1))%6.2831853;flow.set([w.x,w.y,w.a,w.p],i*4)})}
 swell(0);
 
+/* ---------- the time of day ---------- */
+/* When the sun comes up and goes down, without asking where anyone is: the name of the time zone stands for a city. A zone that is not in
+   the list is placed by its offset, and by whether it has summer time. Nothing of this leaves the page */
+const PLACES='New_York 41 -74,Toronto 44 -79,Detroit 42 -83,Chicago 42 -88,Winnipeg 50 -97,Denver 40 -105,Edmonton 54 -113,Phoenix 33 -112,Los_Angeles 34 -118,Vancouver 49 -123,Anchorage 61 -150,Honolulu 21 -158,Halifax 45 -64,St_Johns 48 -53,Mexico_City 19 -99,Bogota 5 -74,Lima -12 -77,Caracas 10 -67,Santiago -33 -71,Buenos_Aires -35 -58,Sao_Paulo -24 -47,Montevideo -35 -56,Puerto_Rico 18 -66,Panama 9 -80,'+
+  'Reykjavik 64 -22,London 51 0,Dublin 53 -6,Lisbon 39 -9,Madrid 40 -4,Paris 49 2,Brussels 51 4,Amsterdam 52 5,Zurich 47 9,Rome 42 12,Berlin 52 13,Copenhagen 56 13,Oslo 60 11,Stockholm 59 18,Helsinki 60 25,Vienna 48 16,Prague 50 14,Budapest 47 19,Warsaw 52 21,Bucharest 44 26,Athens 38 24,Istanbul 41 29,Kyiv 50 31,Kiev 50 31,Moscow 56 38,'+
+  'Casablanca 34 -8,Lagos 6 3,Cairo 30 31,Nairobi -1 37,Johannesburg -26 28,Jerusalem 32 35,Riyadh 25 47,Dubai 25 55,Tehran 36 51,Karachi 25 67,Kolkata 22 80,Calcutta 22 80,Dhaka 24 90,Bangkok 14 101,Ho_Chi_Minh 11 107,Saigon 11 107,Jakarta -6 107,Singapore 1 104,Kuala_Lumpur 3 102,Manila 15 121,Hong_Kong 22 114,Shanghai 31 121,Taipei 25 122,Seoul 38 127,Tokyo 36 140,'+
+  'Perth -32 116,Adelaide -35 139,Darwin -12 131,Brisbane -27 153,Sydney -34 151,Melbourne -38 145,Hobart -43 147,Auckland -37 175';
+const place=(()=>{
+  let z='';try{z=Intl.DateTimeFormat().resolvedOptions().timeZone.split('/').pop()}catch{}
+  const p=PLACES.split(',').map(s=>s.split(' ')).find(a=>a[0]===z);if(p)return [+p[1],+p[2]];
+  const y=new Date().getFullYear(),a=new Date(y,0,1).getTimezoneOffset(),b=new Date(y,6,1).getTimezoneOffset();
+  return [a>b?45:a<b?-34:18,-Math.max(a,b)/4];
+})();
+let pretend=null,hour=12,dawn=6,dusk=18,tired=0;                    // pretend: an hour to try out; tired: 0 by day, from sunset on its way to 1 at midnight, and 1 until sunrise
+function clock(){
+  const d=new Date(),day=(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())-Date.UTC(d.getFullYear(),0,0))/864e5,R=Math.PI/180,B=2*Math.PI*(day-81)/364;
+  const tilt=-23.44*Math.cos(2*Math.PI*(day+10)/365)*R,lat=place[0]*R,noon=12-place[1]/15-d.getTimezoneOffset()/60-(9.87*Math.sin(2*B)-7.53*Math.cos(B)-1.5*Math.sin(B))/60;
+  const half=Math.acos(Math.max(-.99,Math.min(.99,(Math.sin(-.833*R)-Math.sin(lat)*Math.sin(tilt))/(Math.cos(lat)*Math.cos(tilt)))))/R/15;
+  dawn=Math.max(.5,noon-half);dusk=Math.min(23.5,noon+half);
+  hour=pretend??d.getHours()+d.getMinutes()/60+d.getSeconds()/3600;
+  tired=hour<dawn?1:hour<dusk?0:(hour-dusk)/(24-dusk);
+}
+clock();
+
+// the light at one time and another: what comes from all around, the sunbeams, the sky low and high, and the deep. At noon all of it is as it always was
+const DAY=[1,1,1, 1,1,1, .62,.88,.97, .26,.62,.90, 1,1,1],NIGHT=[.15,.24,.40, .10,.18,.28, .07,.13,.25, .02,.05,.14, .16,.24,.36];
+function outside(){
+  const a=Math.min(1,(dusk-dawn)/6),b=Math.min(1,(24-dusk+dawn)/3.2),K=[[dawn-1.5*b,NIGHT],[dawn-.5*b,[.32,.38,.54, .16,.20,.30, .40,.42,.58, .14,.22,.42, .38,.44,.58]],[dawn+.1*a,[.64,.62,.74, .44,.32,.28, .98,.74,.66, .42,.52,.78, .64,.64,.78]],
+    [dawn+a,[.86,.88,.92, .78,.68,.56, .90,.86,.84, .34,.60,.88, .88,.88,.92]],[dawn+3*a,DAY],[dusk-2.5*a,DAY],[dusk-a,[.98,.84,.88, 1.22,.74,.70, 1,.82,.72, .42,.58,.84, .98,.84,.90]],[dusk-.2*a,[.86,.60,.76, 1.15,.44,.50, 1,.62,.50, .50,.44,.70, 1.1,.60,.76]],
+    [dusk+.5*b,[.40,.42,.60, .24,.19,.32, .62,.42,.56, .16,.22,.46, .45,.46,.62]],[dusk+1.5*b,NIGHT]],n=K.length;
+  let x=hour;if(x<K[0][0]&&x+24<=K[n-1][0])x+=24;if(x>K[n-1][0]&&x-24>=K[0][0])x-=24;if(x<=K[0][0]||x>=K[n-1][0])return NIGHT;
+  const i=K.findIndex(k=>k[0]>x),k=smooth(K[i-1][0],K[i][0],x);return K[i-1][1].map((v,j)=>mixn(v,K[i][1][j],k));
+}
+let sky=outside().slice(),skyTo=sky,lookAt=0;
+// now and then it looks at the clock. From sunset to midnight it swims more and more slowly, until sunrise, unless someone has set the speed
+function hours(dt){
+  if((lookAt-=dt)<0){lookAt=2;clock();skyTo=outside()}
+  const k=1-Math.exp(-dt*1.5);let far=0;for(let i=0;i<15;i++){const d=skyTo[i]-sky[i];far=Math.max(far,Math.abs(d));sky[i]+=d*k}if(far>.001)tint();
+  const to=.5-.5*tired,v=swift.knob();if(!swift.own&&!grab&&Math.abs(v-to)>1e-4)swift.put(Math.abs(to-v)<.001?to:v+(to-v)*(1-Math.exp(-dt*.3)));
+}
+
 /* ---------- swimming ---------- */
 const HOME=1.25;                                               // the middle of a lane, between two ropes
 let q=30,x=HOME,xTo=HOME,u=0,base=0,rest=0,glide=0,held=false,owed=0,wheel=0,time=0,touched=false,idle=0;   // q: how far along; u: how fast, ahead is positive
@@ -426,7 +470,10 @@ let grab=null;                                                // the finger on a
 function slider(id,ready,read,write){
   const bar=$(id),tray=bar.parentNode,b={bar,tray,ready,vis:1,used:-9,knob:read,open:()=>tray.classList.contains('open'),away:()=>tray.clientWidth-bar.offsetLeft+14,   // how far off it waits
     slide(v,quiet){
-      v=clamp(v,0,1);if(Math.abs(v-.5)<.035){if(read()!==.5&&!quiet)buzz();v=.5}   // it catches a little in the middle
+      if(!quiet)b.own=true;v=clamp(v,0,1);if(Math.abs(v-.5)<.035){if(read()!==.5&&!quiet)buzz();v=.5}   // it catches a little in the middle
+      b.put(v);
+    },
+    put(v){
       write(v);bar.style.setProperty('--v',v);bar.setAttribute('aria-valuenow',Math.round(v*10));
     },
     show(on){
@@ -466,7 +513,7 @@ function slider(id,ready,read,write){
   return b;
 }
 const bars=[],swift=slider('speed',()=>!dry(),()=>.5+Math.log(speed)/Math.log(RANGE)/2,v=>speed=RANGE**(2*v-1)),
-  bright=slider('sun',()=>asleep()||!dry(),()=>sun/2,v=>sun=2*v);bars.push(swift,bright);
+  bright=slider('sun',()=>asleep()||!dry(),()=>sun/2,v=>sun=2*v);bars.push(swift,bright);swift.put(.5-.5*tired);pace=speed;
 function pullBar(b,e){hauled={id:e.pointerId,b,x0:e.clientX,from:b.open()?0:b.away(),x:0,last:e.clientX,t:performance.now(),v:0};b.bar.classList.add('drag');moveBar(e)}
 function moveBar(e){
   const p=hauled,t=performance.now(),x=p.from+e.clientX-p.x0;
@@ -833,11 +880,11 @@ function listen(dt){
 // the colour around the page goes with the light
 let tinted='';const theme=document.querySelector('meta[name=theme-color]');
 function tint(){
-  const k=Math.round(sunny*10)/10,a=k<1?[28,98,148]:[43,166,210],b=k<1?[43,166,210]:[66,190,222],c='#'+a.map((v,i)=>Math.round(v+(b[i]-v)*(k<1?k:k-1)).toString(16).padStart(2,'0')).join('');
+  const k=Math.round(sunny*10)/10,a=k<1?[28,98,148]:[43,166,210],b=k<1?[43,166,210]:[66,190,222],c='#'+a.map((v,i)=>Math.round((v+(b[i]-v)*(k<1?k:k-1))*sky[12+i]).toString(16).padStart(2,'0')).join('');
   if(c===tinted)return;tinted=theme.content=c;document.documentElement.style.background=document.body.style.background=c;
 }
 function frame(dt){
-  time+=dt;swell(dt);plunge(dt);
+  time+=dt;hours(dt);swell(dt);plunge(dt);
   if(sunny!==sun){sunny+=(sun-sunny)*(1-Math.exp(-dt*4));if(Math.abs(sun-sunny)<.002)sunny=sun;idle=0;tint()}   // as when a cloud moves by
   // a finger moves the pool under it. Beyond an ordinary swipe the water starts to slip, so even a wild one stays smooth
   if(Math.abs(speed-pace)>1e-4){const p=pace;pace+=(speed-pace)*(1-Math.exp(-dt*3.5));glide*=pace/p}   // a glide speeds up or slows down along with the slider
@@ -875,7 +922,7 @@ function draw(){
   const wide=w/h,half=mixn(.92,.66,smooth(.6,1.5,wide)),roll=sway*(.020*Math.sin(breath*.5)+.010*Math.sin(breath*.31))+(x-HOME)*.02,X=x+sway*.05*Math.sin(breath*.5+.6);F=h/2/half;
   ({p,u:v}=prog.view);gl.useProgram(p);gl.viewport(0,0,cv.width,cv.height);
   gl.uniform1i(v.Net,0);gl.uniform1i(v.Wave,1);gl.uniform1i(v.Mist,2);gl.uniform2f(v.R,w,h);gl.uniform1f(v.Px,w/cv.width);gl.uniform3fv(v['Lens[0]'],lens);gl.uniform1f(v.Vis,vis);
-  gl.uniform1f(v.Sun,sunny);gl.uniform1f(v.F,F);gl.uniform1f(v.Q,q);gl.uniform1f(v.X,X);gl.uniform1f(v.Ql,light);gl.uniform1f(v.Fast,pale);
+  gl.uniform3fv(v['Day[0]'],sky);gl.uniform1f(v.Sun,sunny);gl.uniform1f(v.F,F);gl.uniform1f(v.Q,q);gl.uniform1f(v.X,X);gl.uniform1f(v.Ql,light);gl.uniform1f(v.Fast,pale);
   gl.uniform1f(v.Blur,Math.min(1.4,Math.abs(u)*SMEAR));gl.uniform1f(v.Go,near);
   gl.uniform4f(v.Eye,Math.max(.06,eye),Math.max(.05,-eye),line<-.99?-1e4:line>1.9?1e4:line*h*.5,foam);gl.uniform1f(v.Veil,veil);gl.uniform1f(v.T,time%500);
   rip.fill(0);drops.forEach((d,i)=>rip.set([d.x,d.z,d.t,d.a*smooth(0,.10,d.t)*Math.exp(-d.t*.75)*(1-smooth(2.6,4,d.t))],i*4));gl.uniform4fv(v['Drop[0]'],rip);
@@ -886,7 +933,7 @@ function draw(){
   let n=0;const s=Math.sin(look),c=Math.cos(look);
   for(const b of bubbles){const Y=b.y,z=b.z*c-Y*s,y=Y*c+b.z*s,r=b.r*F/z;if(z<.35||r<.5)continue;flat.set([b.x*F/z,y*F/z,Math.min(r,15),smooth(0,.7,b.t)*(1-smooth(b.life-1.2,b.life,b.t))*smooth(.5,.95,b.z)*Math.exp(-b.z*.18)],n++*4)}
   if(n){
-    ({p,u:v}=prog.bubble);gl.useProgram(p);gl.uniform2f(v.R,w,h);gl.uniform1f(v.Px,w/cv.width);gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ZERO,gl.ONE);
+    ({p,u:v}=prog.bubble);gl.useProgram(p);gl.uniform3f(v.Lit,sky[0],sky[1],sky[2]);gl.uniform2f(v.R,w,h);gl.uniform1f(v.Px,w/cv.width);gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ZERO,gl.ONE);
     gl.bindVertexArray(bubV);gl.bindBuffer(gl.ARRAY_BUFFER,bubB);gl.bufferData(gl.ARRAY_BUFFER,flat.subarray(0,n*4),gl.DYNAMIC_DRAW);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,n);gl.bindVertexArray(null);
   }
 }
