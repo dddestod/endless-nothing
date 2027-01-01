@@ -26,6 +26,19 @@ html.bleed,.bleed body{height:auto;overflow:visible}
 .glass:active{transform:scale(1.1)}
 #notes{margin-right:60px}
 #notes svg{transition:opacity .25s}
+/* the record button: a dot records, a square stops and keeps it, a triangle plays it round and round, an x stops that and clears it. The ring is the time */
+#rec{margin-right:120px}
+#rec svg{grid-area:1/1;transition:opacity .2s,transform .3s cubic-bezier(.3,1.7,.5,1)}
+#rec .i{opacity:0;transform:scale(.5)}
+#rec[data-s=ready] .dot,#rec[data-s=rec] .square,#rec[data-s=full] .play,#rec[data-s=loop] .x{opacity:1;transform:none}
+#rec:disabled{opacity:0!important;visibility:hidden}            /* it comes up a while after the first swipe */
+#rec.new{transition:opacity 1.8s ease-in-out}
+#rec .f{fill:currentColor;stroke:none}
+#rec .ring{width:48px;height:48px;stroke-width:2;transform:rotate(-90deg);color:#fff}
+#rec[data-s=rec] .ring{color:#ff7468}
+#rec .ring circle{stroke-dasharray:1 1;stroke-dashoffset:calc(1 - var(--p,0));opacity:0;transition:stroke-dashoffset .4s cubic-bezier(.4,0,.3,1),opacity .2s .3s}
+#rec[data-s=rec] .ring circle,#rec[data-s=loop] .ring circle{opacity:.9;transition:none}
+@media (prefers-reduced-motion:reduce){#rec svg,#rec .ring circle{transition:none}}
 #sound[aria-pressed=false]~#notes svg{opacity:.45}             /* nothing to hear while sound is off */
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.glass{background:rgba(10,50,80,.45)}}
 .glass:focus-visible{outline:3px solid #fff;outline-offset:2px}
@@ -62,6 +75,7 @@ div.tray .glass.bar.drag{visibility:visible;transition:none}
 <canvas id="c" tabindex="0" role="img" aria-label="A sunlit pool, seen from above. Tap, or press space, to dive in. Then swipe, drag or scroll down to glide on over the tiles, and tap to send a ripple through the light. The up and down arrow keys swim too."></canvas>
 <button id="sound" class="glass" type="button" aria-pressed="true" aria-label="Sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.500 9.500z"/><path class="yes" d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11"/><path class="no" d="m16 9.500 5 5m0-5-5 5"/></svg></button>
 <button id="notes" class="glass" type="button" aria-pressed="true" aria-label="Musical notes"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="9.300" cy="17.300" rx="2.900" ry="2.400" transform="rotate(-18 9.300 17.300)"/><path d="M12.100 16.600V4.500c.4 3.300 5.200 3.900 5.200 8 0 1-.3 1.900-.8 2.700"/><path class="no" d="m4.500 5 15 15"/></svg></button>
+<button id="rec" class="glass" type="button" disabled data-s="ready" aria-label="Record what you do"><svg class="i dot" viewBox="0 0 24 24" aria-hidden="true"><circle class="f" cx="12" cy="12" r="6"/></svg><svg class="i square" viewBox="0 0 24 24" aria-hidden="true"><rect class="f" x="6.500" y="6.500" width="11" height="11" rx="2.400"/></svg><svg class="i play" viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M8.300 6.300v11.400c0 .9 1 1.500 1.800 1l9-5.700c.7-.5.700-1.500 0-2l-9-5.700c-.8-.5-1.800.1-1.800 1z"/></svg><svg class="i x" viewBox="0 0 24 24" aria-hidden="true"><path d="m6.800 6.800 10.400 10.400M17.200 6.800 6.800 17.200"/></svg><svg class="ring" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21.500" pathLength="1"/></svg></button>
 <a id="word" href="../" draggable="false" aria-label="pool, a link to endless nothing"><span>pool</span></a>
 <div id="high" class="tray"><div id="sun" class="glass bar" role="slider" tabindex="0" aria-orientation="vertical" aria-label="How strong the sunlight is" aria-valuemin="0" aria-valuemax="10" aria-valuenow="5"><svg class="quick" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.200"/><path d="M12 2.800v2M12 19.200v2M2.800 12h2M19.200 12h2M5.500 5.500l1.400 1.400M17.100 17.100l1.400 1.400M5.500 18.500l1.400-1.400M17.100 6.900l1.400-1.400"/></svg><i></i><svg class="slow" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.200 18.500a4.200 4.200 0 0 1-.5-8.370 5.600 5.600 0 0 1 10.800-.6 4.500 4.500 0 0 1-.3 8.970z"/></svg></div></div>
 <div id="low" class="tray"><div id="speed" class="glass bar" role="slider" tabindex="0" aria-orientation="vertical" aria-label="How fast it glides" aria-valuemin="0" aria-valuemax="10" aria-valuenow="5"><svg class="quick" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9.500h10.500a2.800 2.800 0 1 0-2.700-3.500M3 13.500h15a2.700 2.700 0 1 1-2.600 3.400M3 17.500h7.500"/></svg><i></i><svg class="slow" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.500"/><circle cx="12" cy="12" r="3.700"/><path d="m6 6 3.400 3.400M18 6l-3.400 3.400M6 18l3.400-3.400M18 18l-3.400-3.400"/></svg></div></div>
@@ -103,7 +117,7 @@ void main(){vec2 a=dFdx(was),b=dFdy(was);o=vec4(min(1.,abs(a.x*b.y-a.y*b.x)*N*N*
 <script id="view" type="x-shader/x">
 out vec4 o;
 uniform sampler2D Net,Wave,Mist;
-uniform vec2 R;uniform vec3 Lens[2];uniform float Vis;uniform float Px,F,Q,Ql,X,Blur,Go,Fast;   // Ql: how far along the light is, see frame()
+uniform vec2 R;uniform vec3 Lens[3];uniform float Vis;uniform float Px,F,Q,Ql,X,Blur,Go,Fast;   // Ql: how far along the light is, see frame()
 uniform vec4 Tilt;               // sine and cosine of how far down it looks, and of the roll
 uniform vec4 Rip[RINGS];         // where a touch sent a ring, in points from the middle; its age; its strength
 uniform vec4 Drop[RINGS];        // the same on the surface, seen from above: in metres
@@ -160,7 +174,7 @@ vec3 over(vec3 d,vec2 at,float pix){
 vec3 deep(float y){return mix(vec3(.010,.19,.42),vec3(.09,.50,.70),smoothstep(-.30,.24,y));}
 void main(){
   vec2 s=vec2(gl_FragCoord.x*Px-R.x*.5,gl_FragCoord.y*Px-R.y*.5);           // points from the middle, y up
-  for(int i=0;i<2;i++){vec2 b=s-Lens[i].xy;float inb=length(b)/max(Lens[i].z,.01);if(inb<1.){s=Lens[i].xy+b*mix(1.,(1.-.55*smoothstep(.45,1.,inb))*.86,Vis);break;}}
+  for(int i=0;i<3;i++){vec2 b=s-Lens[i].xy;float inb=length(b)/max(Lens[i].z,.01);if(inb<1.){s=Lens[i].xy+b*mix(1.,(1.-.55*smoothstep(.45,1.,inb))*.86,Vis);break;}}
   float glow=0.;
   for(int i=0;i<RINGS;i++){                                                // soft rings on their way out
     float w=Rip[i].w;if(w<=0.)continue;vec2 d=s-Rip[i].xy;float l=length(d)+1e-3,r=Rip[i].z*150.,wide=26.+Rip[i].z*34.,e=(l-r)/wide,a=w*exp(-e*e);
@@ -309,13 +323,15 @@ function bleed(){
   hold();
 }
 function hold(){if(iphone&&Math.abs(scrollY-over)>.5)scrollTo(0,over)}
+let recIn=0;                                                  // how far the record button has come up
+let looped=false;                                             // true while the recording plays an event, see the record button
 let vis=1;                                                    // the buttons step back while things move: 1 there, 0 almost gone
-let lens=[0,0,0,0,0,0],w=0,h=0,full=[1,1];
+let lens=[0,0,0,0,0,0,0,0,0],w=0,h=0,full=[1,1];
 // `fit` is the share of the resolution in use. It only drops when the GPU itself is measured to be too slow
 let fit=1,capped=false,sum=0,count=-20,calmFor=0;
 // where the buttons are. Some browsers inside other apps move them after the page has loaded and tell nobody, so this looks again now and then
 function aimLens(b=cv.getBoundingClientRect()){
-  if(!w||!h)return;const to=['sound','notes'].flatMap(n=>{const s=$(n),t=s.getBoundingClientRect();return [t.left+t.width/2-b.left-w/2,h/2-(t.top+t.height/2-b.top),s.offsetWidth/2]});
+  if(!w||!h)return;const to=['sound','notes','rec'].flatMap(n=>{const s=$(n),t=s.getBoundingClientRect();return [t.left+t.width/2-b.left-w/2,h/2-(t.top+t.height/2-b.top),s.offsetWidth/2*(n==='rec'?recIn:1)]});
   lens=to;
 }
 function size(){
@@ -379,7 +395,7 @@ function drop_(X,Y,a){                                        // a ring on the s
   drops.push({x:x+X/F/l*t,z:q+Math.cos(look+Math.atan2(-Y,F))*t,t:0,a});if(drops.length>RINGS)drops.shift();
 }
 function goIn(X=0,Y=-h*.08){if(!asleep())return;dive=0;touched=true;say(4600);drop_(X,Y,1.25);bloop(X/w,.8);buzz();change(calm?0:.55)}
-function buzz(){try{if(navigator.vibrate)navigator.vibrate(10)}catch{}}
+function buzz(){if(looped)return;try{if(navigator.vibrate)navigator.vibrate(10)}catch{}}
 function plunge(dt){
   drops.forEach(d=>d.t+=dt);drops=drops.filter(d=>d.t<4);
   if(asleep()){if((drip-=dt)<0){drip=rnd(3.4,5.5);drop_(rnd(-.28,.28)*w,rnd(-.22,.12)*h,.55)}return}   // now and then something touches the water
@@ -465,7 +481,7 @@ function dropBar(kind){
   p.b.bar.classList.remove('drag');p.b.bar.style.transform='';p.b.show(on);
 }
 // the slider that waits at the edge where this touch is, if there is one
-function byBar(e){
+function byBar(e){if(looped||e.loop)return null;
   if(hauled||innerWidth-e.clientX>=64)return null;let at=null,near=1e9;
   for(const b of bars){const r=b.tray.getBoundingClientRect(),d=Math.abs(e.clientY-(r.top+r.bottom)/2);if(e.clientY>r.top-40&&e.clientY<r.bottom+20&&d<near){near=d;at=b}}
   return at&&at.ready()&&!at.open()?at:null;
@@ -542,6 +558,103 @@ addEventListener('keydown',e=>{
 
 addEventListener('keyup',e=>{if(e.key==='Meta'||{z:1,a:-1}[e.key.toLowerCase()]===diving_)diving_=0});
 
+/* ---------- the record button ---------- */
+/* It keeps every finger, turn of the wheel and key on the canvas with its time, and plays them back as the same events, over and over. Each
+   round goes on from wherever the page is by then. The buttons, the sliders and the word are left out, so they can be used while it plays */
+const LONGEST=22,LABEL={ready:'Record what you do',rec:'Stop recording',full:'Play the recording in a loop',loop:'Stop and clear the recording'};
+const rec=$('rec'),tape={s:'ready',ev:[],t:0,len:0,i:0,last:0,down:new Map(),keys:new Set(),real:new Set(),moved:-1e9,w:1,h:1};
+const KEYS=new Set(['ArrowUp','ArrowDown','PageUp','PageDown',' ','Enter','z','a','0']);
+function recDim(){rec.style.opacity=Math.max(tape.s==='rec'?.85:tape.s==='loop'?.4:0,.12+.88*vis)}
+// while it plays the screen stays on, for half an hour at most. A browser may say no, and lets go by itself when the page is hidden
+const AWAKE=30*60;let lock_=null,asking=false,awakeTo=0,sleepT=0;
+const awake=()=>tape.s==='loop'&&!document.hidden&&performance.now()<awakeTo;
+async function stayOn(){
+  if(!awake()){const l=lock_;lock_=null;if(l)l.release().catch(()=>{});return}
+  if(asking||lock_&&!lock_.released||!navigator.wakeLock)return;
+  asking=true;try{lock_=await navigator.wakeLock.request('screen')}catch{}asking=false;if(!awake())stayOn();   // stopped in the meantime
+}
+document.addEventListener('visibilitychange',stayOn);
+function tapeTo(s){
+  tape.s=s;rec.dataset.s=s;rec.setAttribute('aria-label',LABEL[s]);tape.last=performance.now();tape.t=0;tape.i=0;recDim();
+  clearTimeout(sleepT);if(s==='loop'){awakeTo=tape.last+AWAKE*1000;sleepT=setTimeout(stayOn,AWAKE*1000+50)}stayOn();
+  rec.style.setProperty('--p',0);if(s==='rec'||s==='loop')requestAnimationFrame(reel);
+}
+const idle_=e=>e.type==='pointermove'&&!e.buttons&&e.pointerType!=='touch';            // the mouse passing over
+function keep(e){
+  if(tape.s!=='rec'||!e.isTrusted)return;const t=(performance.now()-tape.last)/1000,key=e.type.startsWith('key');
+  if(key){if(!KEYS.has(e.key.length===1?e.key.toLowerCase():e.key)||e.metaKey||e.ctrlKey||e.altKey||(e.target.closest&&e.target.closest('button,a,[role=slider]')))return}
+  else if(e.target!==cv)return;
+  if(e.pointerId!==undefined&&!idle_(e)&&e.type!=='pointerdown'&&!tape.down.has(e.pointerId))return;
+  if(e.type==='pointerdown'){if(e.button)return;tape.down.set(e.pointerId,1)}
+  if(e.type==='pointerup'||e.type==='pointercancel')tape.down.delete(e.pointerId);
+  const p=hauled;if(p&&p.id===e.pointerId){tape.down.delete(p.id);tape.ev=tape.ev.filter(o=>o.pointerId!==p.id||o.type==='pointermove'&&!o.buttons||o.done);return}   // it was after a slider
+  const o={at:t,type:e.type};for(const k of ['clientX','clientY','pointerId','pointerType','buttons','deltaX','deltaY','deltaMode','ctrlKey','shiftKey','key','repeat','scale'])if(e[k]!==undefined)o[k]=e[k];
+  tape.ev.push(o);if(e.type==='pointerup'||e.type==='pointercancel')for(const x of tape.ev)if(x.pointerId===e.pointerId)x.done=true;   // the same finger may come back with the same number
+}
+for(const n of ['pointerdown','pointermove','pointerup','pointercancel','wheel','keydown','keyup','gesturestart','gesturechange','gestureend'])addEventListener(n,keep,{passive:true});
+// it waits until someone has swiped for the first time, and then a little longer
+const LATER=12;let swiped=0;
+function swipe_(e){
+  if(swiped||!e.isTrusted||asleep()||hauled)return;
+  if(e.type==='pointermove'){const a=tape.from;if(!a||a.id!==e.pointerId||Math.hypot(e.clientX-a.x,e.clientY-a.y)<24)return}
+  else if(e.type==='keydown'&&!/^(Arrow(Up|Down)|Page(Up|Down)| )$/.test(e.key))return;
+  swiped=setTimeout(()=>{
+    rec.classList.add('new');rec.disabled=false;recDim();const t0=performance.now();
+    requestAnimationFrame(function up(){const x=calm?1:Math.min(1,(performance.now()-t0)/1800);recIn=x*x*(3-2*x);aimLens();if(x<1)requestAnimationFrame(up);else setTimeout(()=>rec.classList.remove('new'),200)});
+  },LATER*1000);
+}
+for(const n of ['pointermove','wheel','keydown'])addEventListener(n,swipe_,{passive:true});
+function stopTape(){                                          // kept, from just before the first thing that was done
+  const end=Math.min(LONGEST,(performance.now()-tape.last)/1000),first=tape.ev.find(e=>!idle_(e));
+  if(!first){tape.ev=[];tape.down.clear();return tapeTo('ready')}
+  const from=Math.max(0,first.at-.3);tape.ev=tape.ev.filter(e=>e.at>=from);for(const e of tape.ev)e.at-=from;
+  const held=new Set();for(const e of tape.ev)if(e.type==='keydown')held.add(e.key);else if(e.type==='keyup')held.delete(e.key);
+  tape.len=Math.max(.5,end-from);for(const id of tape.down.keys()){const l=tape.ev.filter(e=>e.pointerId===id).pop();if(l)tape.ev.push({...l,at:tape.len,type:'pointercancel',buttons:0})}
+  for(const key of held)tape.ev.push({at:tape.len,type:'keyup',key});
+  tape.down.clear();tape.w=innerWidth;tape.h=innerHeight;tapeTo('full');
+}
+function send(e){
+  const ptr=e.pointerId!==undefined,o={...e,bubbles:true,cancelable:true,composed:true};
+  if(ptr){
+    o.pointerId=7000+e.pointerId;
+    if(e.type==='pointerdown')tape.down.set(e.pointerId,e);
+    else if(idle_(e)){if(performance.now()-tape.moved<500)return}
+    else if(!tape.down.has(e.pointerId))return;
+    else if(e.type==='pointermove')tape.down.set(e.pointerId,e);else tape.down.delete(e.pointerId);
+  }
+  if(e.type==='keydown')tape.keys.add(e.key);if(e.type==='keyup')tape.keys.delete(e.key);
+  if(e.clientX!==undefined){o.clientX=e.clientX*innerWidth/tape.w;o.clientY=e.clientY*innerHeight/tape.h}
+  const v=ptr?new PointerEvent(e.type,o):e.type==='wheel'?new WheelEvent('wheel',o):e.type.startsWith('key')?new KeyboardEvent(e.type,o):Object.assign(new Event(e.type,o),{scale:e.scale});
+  if(e.type.startsWith('gesture'))for(const k of ['clientX','clientY'])v[k]=o[k];
+  looped=true;try{cv.dispatchEvent(v)}finally{looped=false}
+}
+function letLoose(){for(const e of [...tape.down.values()])send({...e,type:'pointercancel',buttons:0});for(const key of [...tape.keys])send({type:'keyup',key});tape.down.clear()}
+function reel(now){
+  if(tape.s!=='rec'&&tape.s!=='loop')return;
+  if(tape.s==='rec'){const t=(performance.now()-tape.last)/1000;if(t>=LONGEST)return stopTape();rec.style.setProperty('--p',t/LONGEST)}
+  else{
+    const t=performance.now();tape.t+=Math.min(.1,(t-tape.last)/1000);tape.last=t;
+    for(let n=0;n<2;n++){
+      while(tape.i<tape.ev.length&&tape.ev[tape.i].at<=tape.t){const e=tape.ev[tape.i++];if(!tape.real.size)send(e)}   // someone's own finger comes first
+      if(tape.t<tape.len)break;letLoose();tape.t-=tape.len;tape.i=0;
+    }
+    rec.style.setProperty('--p',tape.t/tape.len);
+  }
+  requestAnimationFrame(reel);
+}
+addEventListener('pointerdown',e=>{if(e.isTrusted&&e.target===cv&&!e.button){if(tape.s==='loop'&&!tape.real.size)letLoose();tape.real.add(e.pointerId);tape.from={id:e.pointerId,x:e.clientX,y:e.clientY}}},true);
+addEventListener('pointermove',e=>{if(e.isTrusted&&e.pointerType==='mouse')tape.moved=performance.now()},{passive:true,capture:true});
+for(const n of ['pointerup','pointercancel'])addEventListener(n,e=>{if(e.isTrusted)tape.real.delete(e.pointerId)},true);
+addEventListener('blur',()=>{tape.real.clear();if(tape.s==='loop')letLoose()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){tape.real.clear();if(tape.s==='rec')stopTape();else if(tape.s==='loop')letLoose()}});
+rec.onclick=e=>{
+  buzz();if(e.detail)rec.blur();                            // or the space bar would press it again
+  if(tape.s==='ready'){tape.ev=[];tape.down.clear();tapeTo('rec')}
+  else if(tape.s==='rec')stopTape();
+  else if(tape.s==='full')tapeTo('loop');
+  else{letLoose();tape.ev=[];tapeTo('ready')}
+};
+
 /* ---------- the word in the corner ---------- */
 const word=$('word');let wordAt=null;
 const say=ms=>setTimeout(()=>word.classList.add('on'),ms);
@@ -557,7 +670,7 @@ addEventListener('pageshow',()=>word.classList.remove('lit','back'));
    The word, once it has faded, comes back in its corner, and the slider at its edge. The next swipe sends the word away again */
 const HOLD=500,resting=new Map();let said=false,byMouse={word:false,bar:null};
 word.addEventListener('animationend',()=>{said=true;word.classList.remove('on')});
-function byWord(e){const r=word.getBoundingClientRect();return e.clientX<r.right+60&&e.clientY<r.bottom+40}
+function byWord(e){if(looped||e.loop)return false;const r=word.getBoundingClientRect();return e.clientX<r.right+60&&e.clientY<r.bottom+40}
 function linger(s){
   clearTimeout(s.wait);s.x=s.clientX;s.y=s.clientY;if(s.done||resting.size>1)return;
   s.wait=setTimeout(()=>{
@@ -568,9 +681,10 @@ function linger(s){
 const forget=id=>{const s=resting.get(id);if(s)clearTimeout(s.wait);resting.delete(id)};
 addEventListener('pointerdown',e=>{
   forget('mouse');for(const o of resting.values()){clearTimeout(o.wait);o.two=true}   // a second finger means something else
-  const s={id:e.pointerId,clientX:e.clientX,clientY:e.clientY,x0:e.clientX,y0:e.clientY,done:e.target!==cv,kept:e.target!==cv&&!word.contains(e.target),two:resting.size>0};resting.set(e.pointerId,s);linger(s);
+  const s={id:e.pointerId,loop:looped,clientX:e.clientX,clientY:e.clientY,x0:e.clientX,y0:e.clientY,done:e.target!==cv,kept:e.target!==cv&&!word.contains(e.target),two:resting.size>0};resting.set(e.pointerId,s);linger(s);
 },true);
 addEventListener('pointermove',e=>{
+  if(looped&&!e.buttons&&e.pointerType==='mouse')return;
   let s=resting.get(e.pointerId);const over=!s&&e.pointerType==='mouse'&&!e.buttons;
   if(over){
     if(byMouse.word&&!byWord(e)){byMouse.word=false;word.classList.remove('back')}   // what the mouse brought out goes when it leaves
@@ -579,12 +693,12 @@ addEventListener('pointermove',e=>{
     s=resting.get('mouse');if(!s)resting.set('mouse',s={mouse:true,x:-99,y:-99});
   }
   if(!s)return;s.clientX=e.clientX;s.clientY=e.clientY;
-  if(!s.mouse&&!s.kept&&!s.gone&&word.classList.contains('back')&&Math.hypot(e.clientX-s.x0,e.clientY-s.y0)>14){s.gone=true;word.classList.remove('back')}
+  if(!s.loop&&!s.mouse&&!s.kept&&!s.gone&&word.classList.contains('back')&&Math.hypot(e.clientX-s.x0,e.clientY-s.y0)>14){s.gone=true;word.classList.remove('back')}
   if(Math.hypot(e.clientX-s.x,e.clientY-s.y)>10){if(s.mouse)s.done=false;linger(s)}
 },true);
 for(const n of ['pointerup','pointercancel'])addEventListener(n,e=>forget(e.pointerId),true);
 document.documentElement.addEventListener('pointerleave',()=>forget('mouse'));
-addEventListener('wheel',()=>word.classList.remove('back'),{passive:true,capture:true});
+addEventListener('wheel',()=>looped||word.classList.remove('back'),{passive:true,capture:true});
 
 /* ---------- rings and bubbles ---------- */
 let rings=[],bubbles=[],wake_=0,owe=0;
@@ -662,7 +776,7 @@ $('sound').onclick=()=>{if(on&&(live()||!tried))stop();else start()};
 // start audio on a touch, or bring it back after it was taken away. Only a real gesture may create it
 const GESTURES=['touchend','mousedown','click','keydown'];
 function wake(e){
-  if(!on||starting||document.hidden||(e&&e.target.closest&&e.target.closest('#sound')))return;
+  if(looped||!on||starting||document.hidden||(e&&e.target.closest&&e.target.closest('#sound')))return;
   try{if(!ac&&!(e&&GESTURES.includes(e.type)&&build()))return}catch(e){console.error(e);return}
   if(ac.state==='running')return;resume();
   if(e&&GESTURES.includes(e.type)){const c=ac;setTimeout(()=>{   // still nothing: say so, and let the next touch make a fresh one
@@ -742,7 +856,7 @@ function frame(dt){
   {const s=Math.max(0,sunny-1),to=(.62+.23*s)*smooth(.8-.4*s,3.2-1.1*s,Math.abs(u));pale+=(to-pale)*(1-Math.exp(-dt*(to>pale?9:1.6)))}   // the net pales with speed, sooner in a strong sun, and takes its time to come back, or it would flash
   // the buttons and sliders step back during a swipe, a quick glide and the dive. A slider in use stays, and a little after
   const there=held||!asleep()&&dry()||Math.abs(u)>.28*top_()?0:1,ease=(a,to)=>Math.abs(to-a)<.01?to:a+(to-a)*(1-Math.exp(-dt*7));
-  if(vis!==there){vis=ease(vis,there);$('sound').style.opacity=$('notes').style.opacity=.12+.88*vis}
+  if(vis!==there){vis=ease(vis,there);$('sound').style.opacity=$('notes').style.opacity=.12+.88*vis;recDim()}
   for(const b of bars){if(grab&&grab.b===b||hauled&&hauled.b===b)b.used=time;const to=time-b.used<1.8?1:there;if(b.vis!==to){b.vis=ease(b.vis,to);b.bar.style.opacity=.12+.88*b.vis}}
   near+=(clamp(Math.abs(u)/top_(),0,1)-near)*(1-Math.exp(-dt*2.2));
   // the slow roll and rise of someone breathing. It gets longer, not stronger, in a glide

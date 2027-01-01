@@ -51,6 +51,19 @@ html.bleed,.bleed body{height:auto;overflow:visible}
 #height i{position:absolute;left:8px;width:32px;height:32px;bottom:calc(44px + (100% - 120px)*var(--v,0));border-radius:50%;background:rgba(255,248,245,.62);box-shadow:0 1px 5px rgba(0,0,0,.2),inset 0 1px 1px rgba(255,255,255,.7),inset 0 -2px 4px rgba(120,80,80,.18);pointer-events:none}
 #height::before{content:'';position:absolute;left:23px;width:2px;top:46px;bottom:46px;border-radius:1px;background:rgba(255,240,235,.3)}
 #notes svg{transition:opacity .25s}
+/* the record button: a dot records, a square stops and keeps it, a triangle plays it round and round, an x stops that and clears it. The ring is the time */
+#rec{margin-right:120px}
+#rec svg{grid-area:1/1;transition:opacity .2s,transform .3s cubic-bezier(.3,1.7,.5,1)}
+#rec .i{opacity:0;transform:scale(.5)}
+#rec[data-s=ready] .dot,#rec[data-s=rec] .square,#rec[data-s=full] .play,#rec[data-s=loop] .x{opacity:1;transform:none}
+#rec:disabled{opacity:0!important;visibility:hidden}            /* it comes up a while after the first swipe */
+#rec.new{transition:opacity 1.8s ease-in-out}
+#rec .f{fill:currentColor;stroke:none}
+#rec .ring{width:48px;height:48px;stroke-width:2;transform:rotate(-90deg);color:#fff}
+#rec[data-s=rec] .ring{color:#ff7468}
+#rec .ring circle{stroke-dasharray:1 1;stroke-dashoffset:calc(1 - var(--p,0));opacity:0;transition:stroke-dashoffset .4s cubic-bezier(.4,0,.3,1),opacity .2s .3s}
+#rec[data-s=rec] .ring circle,#rec[data-s=loop] .ring circle{opacity:.9;transition:none}
+@media (prefers-reduced-motion:reduce){#rec svg,#rec .ring circle{transition:none}}
 #sound[aria-pressed=false]~#notes svg{opacity:.45}             /* nothing to hear while sound is off */
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.glass{background:rgba(40,20,22,.42)}}
 .glass:focus-visible{outline:3px solid #fff;outline-offset:2px}
@@ -65,6 +78,7 @@ html.bleed,.bleed body{height:auto;overflow:visible}
 <canvas id="c" tabindex="0" role="img" aria-label="A sheet of bubble wrap. Tap a bubble, or press space, to pop it."></canvas>
 <button id="sound" class="glass" type="button" aria-pressed="true" aria-label="Sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.500 9.500z"/><path class="yes" d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11"/><path class="no" d="m16 9.500 5 5m0-5-5 5"/></svg></button>
 <button id="notes" class="glass" type="button" aria-pressed="true" aria-label="Musical notes"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="9.300" cy="17.300" rx="2.900" ry="2.400" transform="rotate(-18 9.300 17.300)"/><path d="M12.100 16.600V4.500c.4 3.300 5.200 3.900 5.200 8 0 1-.3 1.900-.8 2.700"/><path class="no" d="m4.500 5 15 15"/></svg></button>
+<button id="rec" class="glass" type="button" disabled data-s="ready" aria-label="Record what you do"><svg class="i dot" viewBox="0 0 24 24" aria-hidden="true"><circle class="f" cx="12" cy="12" r="6"/></svg><svg class="i square" viewBox="0 0 24 24" aria-hidden="true"><rect class="f" x="6.500" y="6.500" width="11" height="11" rx="2.400"/></svg><svg class="i play" viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M8.300 6.300v11.400c0 .9 1 1.500 1.800 1l9-5.700c.7-.5.700-1.500 0-2l-9-5.700c-.8-.5-1.800.1-1.800 1z"/></svg><svg class="i x" viewBox="0 0 24 24" aria-hidden="true"><path d="m6.800 6.800 10.400 10.400M17.200 6.800 6.800 17.200"/></svg><svg class="ring" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21.500" pathLength="1"/></svg></button>
 <a id="word" href="grass/" draggable="false" aria-label="nothing, a link to endless grass"><span>nothing</span></a>
 <div id="side"><div id="height" class="glass" role="slider" tabindex="0" aria-orientation="vertical" aria-label="Height of the rolls" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><svg class="most" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3.500" width="16" height="17" rx="5.500"/></svg><i></i><svg class="least" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="9" width="16" height="6.500" rx="3.250"/></svg></div></div>
 <label id="buzz" class="hide" aria-hidden="true"><input type="checkbox" switch tabindex="-1"></label>
@@ -74,10 +88,10 @@ html.bleed,.bleed body{height:auto;overflow:visible}
 // clear plastic, shared by both shaders below
 precision highp float;
 uniform vec2 R;      // size in css px
-uniform vec4 Lens[2]; // the two buttons: middle, radius and how much each bends
+uniform vec4 Lens[3]; // the two buttons: middle, radius and how much each bends
 // a round drop of glass: clear in the middle, and at the rim it bends in what lies further inside
 vec2 glass(vec2 p){
-  for(int i=0;i<2;i++){
+  for(int i=0;i<3;i++){
     vec4 L=Lens[i];vec2 o=p-L.xy;float r=length(o)/max(L.z,.01);
     if(r<1.){float e=smoothstep(.45,1.,r);return p-o/max(r*L.z,.01)*e*e*L.z*.62*L.w;}
   }
@@ -466,8 +480,10 @@ function bleed(){
   hold();
 }
 function hold(){if(iphone&&Math.abs(scrollY-over)>.5)scrollTo(0,over)}
+let recIn=0;                                                  // how far the record button has come up
+let looped=false;                                             // true while the recording plays an event, see the record button
 let vis=1;                                                    // the sound button steps back while things move: 1 there, 0 almost gone
-let lens=[[0,0,0],[0,0,0]];                                   // where the two buttons are, for the shaders
+let lens=[[0,0,0],[0,0,0],[0,0,0]];                                   // where the two buttons are, for the shaders
 // The height of the rolls, set with the hidden slider; `tallest` is the share of the screen
 // one roll can reach. The rolls follow on a light spring, so a quick slide carries them a little too far and a slow one does not.
 const STRETCH={tallest:.36,pull:230,drag:18};
@@ -485,7 +501,7 @@ let w=0,h=0,G=64,full=[1,1],dirty=true;
 let fit=1,capped=false,sum=0,count=-20,calmFor=0;
 // where the buttons are. Some browsers inside other apps move them after the page has loaded and tell nobody, so this looks again now and then
 function aimLens(b=cv.getBoundingClientRect()){
-  if(!w||!h)return;const to=['sound','notes'].map(n=>{const s=$(n),t=s.getBoundingClientRect();return [t.left+t.width/2-b.left-w/2,t.top+t.height/2-b.top-h/2,s.offsetWidth/2]});
+  if(!w||!h)return;const to=['sound','notes','rec'].map(n=>{const s=$(n),t=s.getBoundingClientRect();return [t.left+t.width/2-b.left-w/2,t.top+t.height/2-b.top-h/2,s.offsetWidth/2*(n==='rec'?recIn:1)]});
   if(to+''!==lens+''){lens=to;dirty=true}
 }
 function size(e){
@@ -618,7 +634,7 @@ function dropBar(kind){
   bar.classList.remove('drag');bar.style.transform='';showBar(on);
 }
 // is this touch, on the rolls, at the edge where the slider waits?
-function byBar(e){
+function byBar(e){if(looped||e.loop)return false;
   const b=bar.getBoundingClientRect(),in_=innerWidth-e.clientX;
   return !sealed()&&!opened()&&!pulled&&in_<64&&e.clientY>b.top-50&&e.clientY<b.bottom+20;
 }
@@ -655,7 +671,7 @@ bar.addEventListener('keydown',e=>{
 // start audio on a touch, or bring it back after it was taken away. Only a real gesture may create it
 const GESTURES=['touchend','mousedown','click','keydown'];
 function wake(e){
-  if(!on||starting||document.hidden||(e&&e.target.closest&&e.target.closest('#sound')))return;
+  if(looped||!on||starting||document.hidden||(e&&e.target.closest&&e.target.closest('#sound')))return;
   try{if(!ac&&!(e&&GESTURES.includes(e.type)&&build()))return}catch(e){console.error(e);return}
   if(ac.state!=='running')resume();
 }
@@ -808,7 +824,7 @@ function snap(id,strain,side){
 /* ---------- vibration, where the phone allows it ---------- */
 const buzzer=$('buzz'),ios=/iP(hone|od|ad)/.test(navigator.userAgent);
 let lastBuzz=0;
-function buzz(ms){
+function buzz(ms){if(looped)return;
   const t=performance.now();if(t-lastBuzz<45)return;lastBuzz=t;
   try{if(navigator.vibrate)navigator.vibrate(ms);else if(ios)buzzer.click()}catch{}
 }
@@ -895,6 +911,103 @@ function aimAt(x,y){                                          // the bubble unde
   Object.assign(wrap,{row,col,x:(col-off)*G,y:(row-INVITE)*G});
 }
 const corner=(x,y)=>Math.hypot(w/2+Math.abs(x),h/2+Math.abs(y));   // from a point to the furthest corner
+/* ---------- the record button ---------- */
+/* It keeps every finger, turn of the wheel and key on the canvas with its time, and plays them back as the same events, over and over. Each
+   round goes on from wherever the page is by then. The buttons, the sliders and the word are left out, so they can be used while it plays */
+const LONGEST=22,LABEL={ready:'Record what you do',rec:'Stop recording',full:'Play the recording in a loop',loop:'Stop and clear the recording'};
+const rec=$('rec'),tape={s:'ready',ev:[],t:0,len:0,i:0,last:0,down:new Map(),keys:new Set(),real:new Set(),moved:-1e9,w:1,h:1};
+const KEYS=new Set(['ArrowUp','ArrowDown','PageUp','PageDown',' ','Enter','z','a','0']);
+function recDim(){rec.style.opacity=Math.max(tape.s==='rec'?.85:tape.s==='loop'?.4:0,.12+.88*vis)}
+// while it plays the screen stays on, for half an hour at most. A browser may say no, and lets go by itself when the page is hidden
+const AWAKE=30*60;let lock_=null,asking=false,awakeTo=0,sleepT=0;
+const awake=()=>tape.s==='loop'&&!document.hidden&&performance.now()<awakeTo;
+async function stayOn(){
+  if(!awake()){const l=lock_;lock_=null;if(l)l.release().catch(()=>{});return}
+  if(asking||lock_&&!lock_.released||!navigator.wakeLock)return;
+  asking=true;try{lock_=await navigator.wakeLock.request('screen')}catch{}asking=false;if(!awake())stayOn();   // stopped in the meantime
+}
+document.addEventListener('visibilitychange',stayOn);
+function tapeTo(s){
+  tape.s=s;rec.dataset.s=s;rec.setAttribute('aria-label',LABEL[s]);tape.last=performance.now();tape.t=0;tape.i=0;recDim();
+  clearTimeout(sleepT);if(s==='loop'){awakeTo=tape.last+AWAKE*1000;sleepT=setTimeout(stayOn,AWAKE*1000+50)}stayOn();
+  rec.style.setProperty('--p',0);if(s==='rec'||s==='loop')requestAnimationFrame(reel);
+}
+const idle_=e=>e.type==='pointermove'&&!e.buttons&&e.pointerType!=='touch';            // the mouse passing over
+function keep(e){
+  if(tape.s!=='rec'||!e.isTrusted)return;const t=(performance.now()-tape.last)/1000,key=e.type.startsWith('key');
+  if(key){if(!KEYS.has(e.key.length===1?e.key.toLowerCase():e.key)||e.metaKey||e.ctrlKey||e.altKey||(e.target.closest&&e.target.closest('button,a,[role=slider]')))return}
+  else if(e.target!==cv)return;
+  if(e.pointerId!==undefined&&!idle_(e)&&e.type!=='pointerdown'&&!tape.down.has(e.pointerId))return;
+  if(e.type==='pointerdown'){if(e.button)return;tape.down.set(e.pointerId,1)}
+  if(e.type==='pointerup'||e.type==='pointercancel')tape.down.delete(e.pointerId);
+  const p=pulled;if(p&&p.id===e.pointerId){tape.down.delete(p.id);tape.ev=tape.ev.filter(o=>o.pointerId!==p.id||o.type==='pointermove'&&!o.buttons||o.done);return}   // it was after a slider
+  const o={at:t,type:e.type};for(const k of ['clientX','clientY','pointerId','pointerType','buttons','deltaX','deltaY','deltaMode','ctrlKey','shiftKey','key','repeat','scale'])if(e[k]!==undefined)o[k]=e[k];
+  tape.ev.push(o);if(e.type==='pointerup'||e.type==='pointercancel')for(const x of tape.ev)if(x.pointerId===e.pointerId)x.done=true;   // the same finger may come back with the same number
+}
+for(const n of ['pointerdown','pointermove','pointerup','pointercancel','wheel','keydown','keyup','gesturestart','gesturechange','gestureend'])addEventListener(n,keep,{passive:true});
+// it waits until someone has swiped for the first time, and then a little longer
+const LATER=12;let swiped=0;
+function swipe_(e){
+  if(swiped||!e.isTrusted||sealed()||pulled)return;
+  if(e.type==='pointermove'){const a=tape.from;if(!a||a.id!==e.pointerId||Math.hypot(e.clientX-a.x,e.clientY-a.y)<24)return}
+  else if(e.type==='keydown'&&!/^(Arrow(Up|Down)|Page(Up|Down)| )$/.test(e.key))return;
+  swiped=setTimeout(()=>{
+    rec.classList.add('new');rec.disabled=false;recDim();const t0=performance.now();
+    requestAnimationFrame(function up(){const x=calm?1:Math.min(1,(performance.now()-t0)/1800);recIn=x*x*(3-2*x);aimLens();if(x<1)requestAnimationFrame(up);else setTimeout(()=>rec.classList.remove('new'),200)});
+  },LATER*1000);
+}
+for(const n of ['pointermove','wheel','keydown'])addEventListener(n,swipe_,{passive:true});
+function stopTape(){                                          // kept, from just before the first thing that was done
+  const end=Math.min(LONGEST,(performance.now()-tape.last)/1000),first=tape.ev.find(e=>!idle_(e));
+  if(!first){tape.ev=[];tape.down.clear();return tapeTo('ready')}
+  const from=Math.max(0,first.at-.3);tape.ev=tape.ev.filter(e=>e.at>=from);for(const e of tape.ev)e.at-=from;
+  const held=new Set();for(const e of tape.ev)if(e.type==='keydown')held.add(e.key);else if(e.type==='keyup')held.delete(e.key);
+  tape.len=Math.max(.5,end-from);for(const id of tape.down.keys()){const l=tape.ev.filter(e=>e.pointerId===id).pop();if(l)tape.ev.push({...l,at:tape.len,type:'pointercancel',buttons:0})}
+  for(const key of held)tape.ev.push({at:tape.len,type:'keyup',key});
+  tape.down.clear();tape.w=innerWidth;tape.h=innerHeight;tapeTo('full');
+}
+function send(e){
+  const ptr=e.pointerId!==undefined,o={...e,bubbles:true,cancelable:true,composed:true};
+  if(ptr){
+    o.pointerId=7000+e.pointerId;
+    if(e.type==='pointerdown')tape.down.set(e.pointerId,e);
+    else if(idle_(e)){if(performance.now()-tape.moved<500)return}
+    else if(!tape.down.has(e.pointerId))return;
+    else if(e.type==='pointermove')tape.down.set(e.pointerId,e);else tape.down.delete(e.pointerId);
+  }
+  if(e.type==='keydown')tape.keys.add(e.key);if(e.type==='keyup')tape.keys.delete(e.key);
+  if(e.clientX!==undefined){o.clientX=e.clientX*innerWidth/tape.w;o.clientY=e.clientY*innerHeight/tape.h}
+  const v=ptr?new PointerEvent(e.type,o):e.type==='wheel'?new WheelEvent('wheel',o):e.type.startsWith('key')?new KeyboardEvent(e.type,o):Object.assign(new Event(e.type,o),{scale:e.scale});
+  if(e.type.startsWith('gesture'))for(const k of ['clientX','clientY'])v[k]=o[k];
+  looped=true;try{cv.dispatchEvent(v)}finally{looped=false}
+}
+function letLoose(){for(const e of [...tape.down.values()])send({...e,type:'pointercancel',buttons:0});for(const key of [...tape.keys])send({type:'keyup',key});tape.down.clear()}
+function reel(now){
+  if(tape.s!=='rec'&&tape.s!=='loop')return;
+  if(tape.s==='rec'){const t=(performance.now()-tape.last)/1000;if(t>=LONGEST)return stopTape();rec.style.setProperty('--p',t/LONGEST)}
+  else{
+    const t=performance.now();tape.t+=Math.min(.1,(t-tape.last)/1000);tape.last=t;
+    for(let n=0;n<2;n++){
+      while(tape.i<tape.ev.length&&tape.ev[tape.i].at<=tape.t){const e=tape.ev[tape.i++];if(!tape.real.size)send(e)}   // someone's own finger comes first
+      if(tape.t<tape.len)break;letLoose();tape.t-=tape.len;tape.i=0;
+    }
+    rec.style.setProperty('--p',tape.t/tape.len);
+  }
+  requestAnimationFrame(reel);
+}
+addEventListener('pointerdown',e=>{if(e.isTrusted&&e.target===cv&&!e.button){if(tape.s==='loop'&&!tape.real.size)letLoose();tape.real.add(e.pointerId);tape.from={id:e.pointerId,x:e.clientX,y:e.clientY}}},true);
+addEventListener('pointermove',e=>{if(e.isTrusted&&e.pointerType==='mouse')tape.moved=performance.now()},{passive:true,capture:true});
+for(const n of ['pointerup','pointercancel'])addEventListener(n,e=>{if(e.isTrusted)tape.real.delete(e.pointerId)},true);
+addEventListener('blur',()=>{tape.real.clear();if(tape.s==='loop')letLoose()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){tape.real.clear();if(tape.s==='rec')stopTape();else if(tape.s==='loop')letLoose()}});
+rec.onclick=e=>{
+  buzz(8);if(e.detail)rec.blur();                            // or the space bar would press it again
+  if(tape.s==='ready'){tape.ev=[];tape.down.clear();tapeTo('rec')}
+  else if(tape.s==='rec')stopTape();
+  else if(tape.s==='full')tapeTo('loop');
+  else{letLoose();tape.ev=[];tapeTo('ready')}
+};
+
 /* ---------- the word in the corner ---------- */
 const word=$('word');let wordAt=null;
 const say=ms=>setTimeout(()=>word.classList.add('on'),ms);
@@ -910,7 +1023,7 @@ addEventListener('pageshow',()=>word.classList.remove('lit','back'));
    The word, once it has faded, comes back in its corner, and the slider at its edge. The next swipe sends the word away again */
 const HOLD=500,resting=new Map();let said=false,byMouse={word:false,bar:false};
 word.addEventListener('animationend',()=>{said=true;word.classList.remove('on')});
-function byWord(e){const r=word.getBoundingClientRect();return e.clientX<r.right+60&&e.clientY<r.bottom+40}
+function byWord(e){if(looped||e.loop)return false;const r=word.getBoundingClientRect();return e.clientX<r.right+60&&e.clientY<r.bottom+40}
 function rest(s){
   clearTimeout(s.wait);s.x=s.clientX;s.y=s.clientY;if(s.done||resting.size>1)return;
   s.wait=setTimeout(()=>{
@@ -921,9 +1034,10 @@ function rest(s){
 const forget=id=>{const s=resting.get(id);if(s)clearTimeout(s.wait);resting.delete(id)};
 addEventListener('pointerdown',e=>{
   forget('mouse');for(const o of resting.values())clearTimeout(o.wait);   // a second finger means something else
-  const s={id:e.pointerId,clientX:e.clientX,clientY:e.clientY,x0:e.clientX,y0:e.clientY,done:e.target!==cv,kept:e.target!==cv&&!word.contains(e.target)};resting.set(e.pointerId,s);rest(s);
+  const s={id:e.pointerId,loop:looped,clientX:e.clientX,clientY:e.clientY,x0:e.clientX,y0:e.clientY,done:e.target!==cv,kept:e.target!==cv&&!word.contains(e.target)};resting.set(e.pointerId,s);rest(s);
 },true);
 addEventListener('pointermove',e=>{
+  if(looped&&!e.buttons&&e.pointerType==='mouse')return;
   let s=resting.get(e.pointerId);const over=!s&&e.pointerType==='mouse'&&!e.buttons;
   if(over){
     if(byMouse.word&&!byWord(e)){byMouse.word=false;word.classList.remove('back')}   // what the mouse brought out goes when it leaves
@@ -932,12 +1046,12 @@ addEventListener('pointermove',e=>{
     s=resting.get('mouse');if(!s)resting.set('mouse',s={mouse:true,x:-99,y:-99});
   }
   if(!s)return;s.clientX=e.clientX;s.clientY=e.clientY;
-  if(!s.mouse&&!s.kept&&!s.gone&&word.classList.contains('back')&&Math.hypot(e.clientX-s.x0,e.clientY-s.y0)>14){s.gone=true;word.classList.remove('back')}
+  if(!s.loop&&!s.mouse&&!s.kept&&!s.gone&&word.classList.contains('back')&&Math.hypot(e.clientX-s.x0,e.clientY-s.y0)>14){s.gone=true;word.classList.remove('back')}
   if(Math.hypot(e.clientX-s.x,e.clientY-s.y)>10){if(s.mouse)s.done=false;rest(s)}
 },true);
 for(const n of ['pointerup','pointercancel'])addEventListener(n,e=>forget(e.pointerId),true);
 document.documentElement.addEventListener('pointerleave',()=>forget('mouse'));
-addEventListener('wheel',()=>word.classList.remove('back'),{passive:true,capture:true});
+addEventListener('wheel',()=>looped||word.classList.remove('back'),{passive:true,capture:true});
 
 function burstWrap(){
   const {x,y}=wrap,now=performance.now();
@@ -1226,7 +1340,7 @@ function frame(dt){
   }
   if(air){const t=ac.currentTime;air.gain.setTargetAtTime(Math.min(.34,(sp/60)**1.4*.4),t,.06);airF.frequency.setTargetAtTime(180+sp*26,t,.06)}
   const there=held||sp>3?0:1;
-  if(vis!==there){vis+=(there-vis)*(1-Math.exp(-dt*7));if(Math.abs(vis-there)<.01)vis=there;for(const n of ['sound','notes','height'])$(n).style.opacity=.12+.88*vis}
+  if(vis!==there){vis+=(there-vis)*(1-Math.exp(-dt*7));if(Math.abs(vis-there)<.01)vis=there;for(const n of ['sound','notes','height'])$(n).style.opacity=.12+.88*vis;recDim()}
   skyline(clock);
   still=!held&&vis===1&&!swap&&!popping.length&&(!wrap||(sealed()&&wrap.id===null&&Math.abs(wrap.p)+Math.abs(wrap.pv)<.004))&&glide===null&&!extV&&ext===wanted()&&sp<.004&&Math.abs(shear)+Math.abs(shearV)<.002&&!slots.length&&rip.every(r=>r[2]>2.5)&&Math.abs(aim.x-T.x)<.5?still+1:0;
 }
